@@ -261,6 +261,8 @@ jobs:
           EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
           EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
           EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
+          # 商店页 URL 末段的 crxId（公开信息，非密钥），用于查询商店已发布版本
+          EDGE_CRX_ID: dkkmbpcdedjlbghehkacphjbbckiekkg
         run: node scripts/edge-submit.mjs --package assets/nikke-calc-edge-ext.zip
 
       - name: 写入运行摘要

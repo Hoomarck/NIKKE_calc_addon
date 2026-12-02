@@ -34,6 +34,8 @@ function argValue(flag, fallback = null) {
 const productId = process.env.EDGE_PRODUCT_ID?.trim();
 const clientId = process.env.EDGE_CLIENT_ID?.trim();
 const apiKey = process.env.EDGE_API_KEY?.trim();
+// 商店页 URL 末段的 crxId（公开信息，用于查询商店已发布版本；非密钥）
+const crxId = process.env.EDGE_CRX_ID?.trim() || null;
 const packagePath = argValue("--package", "nikke-calc-edge-ext/dist/nikke-calc-edge-ext.zip");
 
 const SUBMIT_URL = `${API_BASE}/products/${productId}/submissions`;
@@ -117,10 +119,11 @@ function compareVersions(a, b) {
 
 /**
  * 读取 Edge 商店当前已发布的版本号（公开接口，无需认证）。
- * 仅当 productId 恰好是商店 crxId 时有效，失败返回 null。
+ * 需要商店页 URL 上的 crxId（例如 dkkmbpcdedjlbghehkacphjbbckiekkg）。
  */
-async function publishedStoreVersion() {
-  const url = `https://microsoftedge.microsoft.com/addons/getproductdetailsbycrxid/${productId}`;
+async function publishedStoreVersion(crxId) {
+  if (!crxId) return null;
+  const url = `https://microsoftedge.microsoft.com/addons/getproductdetailsbycrxid/${crxId}`;
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
     if (!res.ok) return null;
@@ -158,17 +161,19 @@ function pickVersion(body) {
 }
 
 /**
- * 多来源探测「商店/账号当前已发布的版本」：
- *   1) 公开商店接口（productId == crxId 时可用）
+ * 探测「商店当前已发布的版本」：
+ *   1) 公开商店接口（需要 crxId；productId 若不是 crxId 会 404）
  *   2) 已认证的 GET /products/{productId}
  *   3) 已认证的 GET /products/{productId}/submissions
  * 任一处命中即返回，全部失败返回 null（调用方按「未知」继续提交）。
  */
 async function detectPublishedVersion() {
-  const pub = await publishedStoreVersion();
-  if (pub) {
-    console.log(`  公开商店接口版本：${pub}`);
-    return { source: "public-store", version: pub };
+  for (const id of [crxId, productId]) {
+    const pub = await publishedStoreVersion(id);
+    if (pub) {
+      console.log(`  公开商店接口版本：${pub}（crxId=${id}）`);
+      return { source: "public-store", version: pub };
+    }
   }
 
   for (const path of [`/products/${productId}`, `/products/${productId}/submissions`]) {
