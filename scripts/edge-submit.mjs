@@ -103,6 +103,38 @@ function parseJson(text) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** 语义化版本比较（a > b 返回正数）。 */
+function compareVersions(a, b) {
+  const pa = String(a).split(".").map((n) => parseInt(n, 10) || 0);
+  const pb = String(b).split(".").map((n) => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i += 1) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
+/**
+ * 读取 Edge 商店当前已发布的版本号（公开接口，无需认证）。
+ * 用于避免「同版本重复提交」被平台判为校验失败。
+ */
+async function publishedStoreVersion() {
+  const url = `https://microsoftedge.microsoft.com/addons/getproductdetailsbycrxid/${productId}`;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+    if (!res.ok) {
+      console.log(`  商店版本查询返回 HTTP ${res.status}，跳过前置比对`);
+      return null;
+    }
+    const json = await res.json();
+    return json?.version ?? null;
+  } catch (err) {
+    console.log(`  商店版本查询失败（${err?.message ?? err}），跳过前置比对`);
+    return null;
+  }
+}
+
 /**
  * 轮询操作状态。
  * 每轮依次探测候选地址：返回 200 的地址会被「锁定」，后续只轮询它；
@@ -200,6 +232,16 @@ async function main() {
 
   console.log(`准备提交 Edge 扩展 v${version}（${(zip.length / 1024).toFixed(1)} KiB）`);
   console.log(`  ProductID：${productId}`);
+
+  // 前置判断：商店已是同版本或更高版本时无需重复提交（重复提交会被判为校验失败）
+  const storeVersion = await publishedStoreVersion();
+  if (storeVersion) {
+    console.log(`  Edge 商店当前版本：${storeVersion}`);
+    if (!process.argv.includes("--force") && compareVersions(storeVersion, version) >= 0) {
+      console.log(`::notice::商店已发布 ${storeVersion}（≥ ${version}），跳过提交审核`);
+      return;
+    }
+  }
 
   await uploadPackage(zip);
 

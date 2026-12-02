@@ -152,6 +152,7 @@ gh run watch <run-id> --exit-status
 | AMO 步骤 `web-ext sign` 非零退出 | listed 渠道需人工审核，等待超时属预期 | 工作流会调用 `scripts/amo-verify-version.mjs` 复核；版本存在即视为成功 |
 | AMO 报「版本已存在」 | 该版本已提交过 | 提升版本号；不要重复提交同一版本 |
 | Edge 返回 409 | 同版本号已存在或上一提交未完成 | 提升版本号或在 Partner Center 处理后重试 |
+| Edge 返回 `SubmissionValidationError` | 商店已发布同版本（重复提交） | 脚本会先查商店版本，`>=` 当前版本时自动跳过；确需强推加 `--force` |
 | Edge 返回 401/403 | Client ID / API Key 无发布权限 | 到 Partner Center 检查 API 权限，更新 Secrets |
 
 ## 禁止事项
