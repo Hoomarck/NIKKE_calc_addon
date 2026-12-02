@@ -117,22 +117,74 @@ function compareVersions(a, b) {
 
 /**
  * 读取 Edge 商店当前已发布的版本号（公开接口，无需认证）。
- * 用于避免「同版本重复提交」被平台判为校验失败。
+ * 仅当 productId 恰好是商店 crxId 时有效，失败返回 null。
  */
 async function publishedStoreVersion() {
   const url = `https://microsoftedge.microsoft.com/addons/getproductdetailsbycrxid/${productId}`;
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
-    if (!res.ok) {
-      console.log(`  商店版本查询返回 HTTP ${res.status}，跳过前置比对`);
-      return null;
-    }
+    if (!res.ok) return null;
     const json = await res.json();
     return json?.version ?? null;
-  } catch (err) {
-    console.log(`  商店版本查询失败（${err?.message ?? err}），跳过前置比对`);
+  } catch {
     return null;
   }
+}
+
+/** 从任意响应体中尽力提取版本号（兼容对象 / 数组 / 嵌套 submissions）。 */
+function pickVersion(body) {
+  if (!body) return null;
+  const candidates = [];
+  const push = (v) => {
+    if (typeof v === "string" && /^\d+(\.\d+)+$/.test(v)) candidates.push(v);
+  };
+  const walk = (node, depth) => {
+    if (!node || depth > 4) return;
+    if (Array.isArray(node)) {
+      node.forEach((n) => walk(n, depth + 1));
+      return;
+    }
+    if (typeof node === "object") {
+      push(node.version);
+      Object.keys(node).forEach((k) => {
+        if (k === "version") return;
+        walk(node[k], depth + 1);
+      });
+    }
+  };
+  walk(body, 0);
+  if (!candidates.length) return null;
+  return candidates.sort(compareVersions).pop();
+}
+
+/**
+ * 多来源探测「商店/账号当前已发布的版本」：
+ *   1) 公开商店接口（productId == crxId 时可用）
+ *   2) 已认证的 GET /products/{productId}
+ *   3) 已认证的 GET /products/{productId}/submissions
+ * 任一处命中即返回，全部失败返回 null（调用方按「未知」继续提交）。
+ */
+async function detectPublishedVersion() {
+  const pub = await publishedStoreVersion();
+  if (pub) {
+    console.log(`  公开商店接口版本：${pub}`);
+    return { source: "public-store", version: pub };
+  }
+
+  for (const path of [`/products/${productId}`, `/products/${productId}/submissions`]) {
+    const res = await requestUrl("GET", `${API_BASE}${path}`);
+    if (res.status !== 200) {
+      console.log(`  ${path} 返回 HTTP ${res.status}，跳过`);
+      continue;
+    }
+    const version = pickVersion(parseJson(res.text));
+    if (version) {
+      console.log(`  ${path} 解析到版本：${version}`);
+      return { source: path, version };
+    }
+    console.log(`  ${path} 未解析到版本字段`);
+  }
+  return null;
 }
 
 /**
@@ -140,7 +192,7 @@ async function publishedStoreVersion() {
  * 每轮依次探测候选地址：返回 200 的地址会被「锁定」，后续只轮询它；
  * 全部 404 超过宽限期则判定失败，并把尝试过的地址打印出来便于排查。
  */
-async function pollOperation(label, candidates) {
+async function pollOperation(label, candidates, { onFailed } = {}) {
   const unique = [...new Set(candidates.filter(Boolean))];
   if (!unique.length) fail(`${label}：没有可用的操作查询地址`);
 
@@ -178,6 +230,7 @@ async function pollOperation(label, candidates) {
       }
       if (/^succeeded$/i.test(status)) return body;
       if (/^failed$/i.test(status)) {
+        if (onFailed && (await onFailed(body))) return body;
         fail(`${label}：平台返回失败${body.errorCode ? `（${body.errorCode}）` : ""}`, body.message ?? res.text);
       }
       break; // 已锁定地址，本轮结束
@@ -234,13 +287,10 @@ async function main() {
   console.log(`  ProductID：${productId}`);
 
   // 前置判断：商店已是同版本或更高版本时无需重复提交（重复提交会被判为校验失败）
-  const storeVersion = await publishedStoreVersion();
-  if (storeVersion) {
-    console.log(`  Edge 商店当前版本：${storeVersion}`);
-    if (!process.argv.includes("--force") && compareVersions(storeVersion, version) >= 0) {
-      console.log(`::notice::商店已发布 ${storeVersion}（≥ ${version}），跳过提交审核`);
-      return;
-    }
+  const detected = await detectPublishedVersion();
+  if (detected && !process.argv.includes("--force") && compareVersions(detected.version, version) >= 0) {
+    console.log(`::notice::商店已发布 ${detected.version}（来源 ${detected.source}，≥ ${version}），跳过提交审核`);
+    return;
   }
 
   await uploadPackage(zip);
@@ -270,7 +320,20 @@ async function main() {
 
   if (opId) {
     console.log(`  提交操作 ID：${opId}${submissionId ? `（submissionId=${submissionId}）` : ""}`);
-    await pollOperation("提交审核", submitOperationCandidates(opId, submissionId));
+    await pollOperation("提交审核", submitOperationCandidates(opId, submissionId), {
+      // 平台可能因「同版本已发布」而报校验失败：再探测一次，若商店已是该版本则视为完成
+      onFailed: async (body) => {
+        const again = await detectPublishedVersion();
+        if (again && compareVersions(again.version, version) >= 0) {
+          console.log(
+            `::notice::平台反馈「${body?.errorCode ?? "validation failed"}」，但商店已发布 ${again.version}` +
+              `（来源 ${again.source}），视为本版本已上线，无需重复提交`,
+          );
+          return true;
+        }
+        return false;
+      },
+    });
   } else {
     console.log("提交已受理（响应未返回可解析的操作 ID，跳过轮询）");
   }
