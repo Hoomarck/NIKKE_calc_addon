@@ -1,4 +1,14 @@
-name: Build, Sign Firefox Extension & Release
+name: Release · GitHub + Firefox AMO + Edge Add-ons
+
+# 推送 v* 标签即触发三端发布：
+#   1) 运行全部单元测试、打包并校验 Firefox(.xpi/.zip) 与 Edge(.zip)
+#   2) 创建 / 更新 GitHub Release（附件：双端安装包 + 源码包）
+#   3) 提交 Firefox 扩展至 AMO listed（公开商店）
+#   4) 提交 Edge 扩展至 Edge Add-ons 审核
+#
+# 所有凭据仅通过 GitHub Secrets 注入，工作流与脚本中不出现任何明文：
+#   AMO_JWT_ISSUER、AMO_JWT_SECRET
+#   EDGE_PRODUCT_ID、EDGE_CLIENT_ID、EDGE_API_KEY
 
 on:
   push:
@@ -6,18 +16,28 @@ on:
       - "v*"
   workflow_dispatch:
     inputs:
-      release_tag:
-        description: "Optional existing/new release tag to attach assets to (e.g. v1.0.1)"
-        required: false
+      tag:
+        description: "要发布的 Tag（例如 v1.1.2），需与 manifest 版本号一致"
+        required: true
         type: string
 
 permissions:
   contents: write
 
-jobs:
-  build-sign-release:
-    runs-on: ubuntu-latest
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
 
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1) 测试 + 打包 + 归档校验
+  # ---------------------------------------------------------------------------
+  build:
+    name: 构建与校验
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -27,82 +47,231 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Run unit tests
+      - name: 解析 Tag 与版本号
+        id: meta
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
-          node --test nikke-calc-firefox-ext/tests/*.test.mjs nikke-calc-edge-ext/tests/*.test.mjs
+          set -euo pipefail
+          TAG="${INPUT_TAG:-${GITHUB_REF_NAME}}"
+          FF_VERSION="$(node -p "require('./nikke-calc-firefox-ext/manifest.json').version")"
+          EDGE_VERSION="$(node -p "require('./nikke-calc-edge-ext/manifest.json').version")"
+          echo "Firefox manifest: $FF_VERSION"
+          echo "Edge manifest   : $EDGE_VERSION"
+          if [ "$FF_VERSION" != "$EDGE_VERSION" ]; then
+            echo "::error::两端 manifest 版本号不一致（Firefox=$FF_VERSION, Edge=$EDGE_VERSION）"
+            exit 1
+          fi
+          if [ "v$FF_VERSION" != "$TAG" ]; then
+            echo "::error::Tag ($TAG) 与 manifest 版本号 (v$FF_VERSION) 不匹配"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$FF_VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Package Edge extension
+      - name: 运行单元测试
+        run: node --test nikke-calc-firefox-ext/tests/*.test.mjs nikke-calc-edge-ext/tests/*.test.mjs
+
+      - name: 打包 Firefox 扩展
+        run: node nikke-calc-firefox-ext/scripts/package-ext.mjs
+
+      - name: 打包 Edge 扩展
+        run: node nikke-calc-edge-ext/scripts/package-ext.mjs
+
+      - name: 校验压缩包结构（manifest.json 必须位于根目录）
         run: |
-          node nikke-calc-edge-ext/scripts/package-ext.mjs
+          set -euo pipefail
+          check() {
+            local file="$1"
+            local first
+            first="$(unzip -Z1 "$file" | head -n 1)"
+            if [ "$first" != "manifest.json" ]; then
+              echo "::error::$file 根目录首项不是 manifest.json（实际：$first）"
+              unzip -Z1 "$file" | head -n 20
+              exit 1
+            fi
+            if unzip -Z1 "$file" | grep -q '^manifest\.json$'; then
+              echo "OK: $file（$(unzip -Z1 "$file" | wc -l) 个条目）"
+            else
+              echo "::error::$file 中找不到根目录 manifest.json"
+              exit 1
+            fi
+          }
+          check nikke-calc-firefox-ext/dist/nikke-calc-firefox-ext.xpi
+          check nikke-calc-edge-ext/dist/nikke-calc-edge-ext.zip
 
-      - name: Stage clean Firefox runtime files
+      - name: 生成源码包（供 AMO / Edge 审核与二次审阅）
         run: |
-          node -e '
-            import("./nikke-calc-firefox-ext/scripts/package-ext.mjs").then(async ({ RUNTIME_FILES }) => {
-              const fs = await import("node:fs");
-              const path = await import("node:path");
-              const srcRoot = path.resolve("nikke-calc-firefox-ext");
-              const dstRoot = path.resolve("build/firefox-src");
-              fs.rmSync(dstRoot, { recursive: true, force: true });
-              for (const rel of RUNTIME_FILES) {
-                const src = path.join(srcRoot, ...rel.split("/"));
-                const dst = path.join(dstRoot, ...rel.split("/"));
-                fs.mkdirSync(path.dirname(dst), { recursive: true });
-                fs.copyFileSync(src, dst);
-              }
-              console.log(`Staged ${RUNTIME_FILES.length} Firefox runtime files to ${dstRoot}`);
-            });
-          '
+          set -euo pipefail
+          VERSION="${{ steps.meta.outputs.version }}"
+          zip -r -q "NIKKE_calc_addon-${VERSION}-src.zip" \
+            nikke-calc-firefox-ext nikke-calc-edge-ext \
+            scripts .github docs README.md PRIVACY.md LICENSE implementation_plan.md \
+            -x "*/dist/*" -x "*/node_modules/*" -x "*.DS_Store"
+          unzip -Z1 "NIKKE_calc_addon-${VERSION}-src.zip" | head -n 5
+          echo "源码包大小：$(du -h "NIKKE_calc_addon-${VERSION}-src.zip" | cut -f1)"
 
-      - name: Sign Firefox extension via AMO (web-ext sign)
+      - name: 汇总发布附件
+        run: |
+          set -euo pipefail
+          mkdir -p build/release-assets
+          cp nikke-calc-firefox-ext/dist/nikke-calc-firefox-ext.xpi build/release-assets/
+          cp nikke-calc-edge-ext/dist/nikke-calc-edge-ext.zip build/release-assets/
+          cp "NIKKE_calc_addon-${{ steps.meta.outputs.version }}-src.zip" build/release-assets/
+          ls -lh build/release-assets
+
+      - name: 附带 AMO 已签名 XPI（仓库内提供时）
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.meta.outputs.version }}"
+          SIGNED="nikke-${VERSION}.xpi"
+          if [ -f "$SIGNED" ]; then
+            cp "$SIGNED" build/release-assets/nikke-calc-firefox-ext-signed.xpi
+            echo "::notice::已附带 AMO 签名包 ${SIGNED}（$(du -h "$SIGNED" | cut -f1)）"
+          else
+            echo "仓库内未提供 ${SIGNED}，本次不附带签名包（等待 AMO 审核完成后由人工补传）"
+          fi
+          ls -lh build/release-assets
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: build/release-assets/*
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # 2) GitHub Release
+  # ---------------------------------------------------------------------------
+  release:
+    name: 发布 GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: 下载构建产物
+        uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: assets
+
+      - name: 创建或更新 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          set -euo pipefail
+          NOTES="docs/releases/${TAG}.md"
+          if [ -f "$NOTES" ]; then
+            echo "使用版本说明：$NOTES"
+          else
+            echo "::warning::未找到 $NOTES，回退为自动生成更新日志"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG 已存在，更新附件"
+            gh release upload "$TAG" assets/* --clobber
+            if [ -f "$NOTES" ]; then
+              gh release edit "$TAG" --notes-file "$NOTES"
+            fi
+          else
+            echo "创建 Release $TAG"
+            if [ -f "$NOTES" ]; then
+              gh release create "$TAG" assets/* --title "$TAG" --notes-file "$NOTES"
+            else
+              gh release create "$TAG" assets/* --title "$TAG" --generate-notes
+            fi
+          fi
+
+  # ---------------------------------------------------------------------------
+  # 3) 提交两家商店（在 Release 之后，确保安装包已可下载）
+  # ---------------------------------------------------------------------------
+  publish-stores:
+    name: 提交商店审核
+    needs: [build, release]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 下载构建产物
+        uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: assets
+
+      - name: 暂存 Firefox 运行时目录
+        run: node scripts/stage-firefox.mjs
+
+      - name: 提交 Firefox 到 AMO（listed 公开渠道）
         env:
           WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
           WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
-          if [ -z "$WEB_EXT_API_KEY" ] || [ -z "$WEB_EXT_API_SECRET" ]; then
-            echo "::error::Missing AMO_JWT_ISSUER or AMO_JWT_SECRET repository secrets."
+          set -uo pipefail
+          if [ -z "${WEB_EXT_API_KEY:-}" ] || [ -z "${WEB_EXT_API_SECRET:-}" ]; then
+            echo "::error::缺少 AMO_JWT_ISSUER / AMO_JWT_SECRET"
             exit 1
           fi
-          mkdir -p build/firefox-signed
+          mkdir -p build/amo
+          set +e
           npx --yes web-ext@8 sign \
             --source-dir build/firefox-src \
-            --artifacts-dir build/firefox-signed \
-            --channel=unlisted
-
-      - name: Collect release assets
-        run: |
-          mkdir -p build/release-assets
-          XPI_FILE=$(find build/firefox-signed -maxdepth 1 -name "*.xpi" | head -n 1)
-          if [ -z "$XPI_FILE" ]; then
-            echo "::error::No signed .xpi produced by web-ext sign."
-            exit 1
+            --artifacts-dir build/amo \
+            --channel=listed \
+            --approval-timeout=120000 \
+            --no-input 2>&1 | tee build/amo-sign.log
+          CODE=${PIPESTATUS[0]}
+          set -e
+          if [ "$CODE" -eq 0 ]; then
+            echo "::notice::AMO 已自动签名并提交（listed）"
+            exit 0
           fi
-          cp "$XPI_FILE" build/release-assets/nikke-calc-firefox-ext-signed.xpi
-          cp nikke-calc-edge-ext/dist/nikke-calc-edge-ext.zip build/release-assets/nikke-calc-edge-ext.zip
-          ls -lh build/release-assets
+          # listed 渠道通常需要人工审核：web-ext 会在等待超时后以非零码退出，
+          # 但版本其实已经上传。这里用 AMO API 复核，避免把「待审核」误判为失败。
+          echo "::warning::web-ext sign 退出码 $CODE，通过 AMO API 复核版本是否已提交"
+          node scripts/amo-verify-version.mjs --version "$VERSION"
 
-      - name: Upload workflow artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: nikke-calc-extensions
-          path: build/release-assets/*
-
-      - name: Publish or update GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
+      - name: 附带已签名 XPI（如平台已自动签名）
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          INPUT_TAG: ${{ inputs.release_tag }}
+          TAG: ${{ needs.build.outputs.tag }}
         run: |
-          TAG="${INPUT_TAG:-$GITHUB_REF_NAME}"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" \
-              build/release-assets/nikke-calc-firefox-ext-signed.xpi \
-              build/release-assets/nikke-calc-edge-ext.zip \
-              --clobber
+          set -euo pipefail
+          SIGNED="$(find build/amo -maxdepth 1 -name '*.xpi' | head -n 1 || true)"
+          if [ -n "$SIGNED" ]; then
+            cp "$SIGNED" nikke-calc-firefox-ext-signed.xpi
+            gh release upload "$TAG" nikke-calc-firefox-ext-signed.xpi --clobber
+            echo "::notice::已上传 AMO 签名包 nikke-calc-firefox-ext-signed.xpi"
           else
-            gh release create "$TAG" \
-              build/release-assets/nikke-calc-firefox-ext-signed.xpi \
-              build/release-assets/nikke-calc-edge-ext.zip \
-              --title "$TAG" \
-              --generate-notes
+            echo "AMO 仍在审核，暂无签名包；商店上架后由 AMO 自动分发。"
           fi
+
+      - name: 提交 Edge 到 Add-ons 审核
+        env:
+          EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
+          EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+          EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
+        run: node scripts/edge-submit.mjs --package assets/nikke-calc-edge-ext.zip
+
+      - name: 写入运行摘要
+        if: always()
+        run: |
+          {
+            echo "## 发布结果 · ${{ needs.build.outputs.tag }}"
+            echo ""
+            echo "| 渠道 | 说明 |"
+            echo "| --- | --- |"
+            echo "| GitHub Release | https://github.com/${{ github.repository }}/releases/tag/${{ needs.build.outputs.tag }} |"
+            echo "| Firefox AMO | 已提交 listed 渠道，审核通过后自动上架 |"
+            echo "| Microsoft Edge | 已提交审核，通常 1–7 个工作日 |"
+          } >> "$GITHUB_STEP_SUMMARY"

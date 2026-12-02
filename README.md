@@ -2,6 +2,8 @@
 
 《胜利女神：妮姬》（NIKKE）T10 企业装词条洗练概率与期望计算器，提供 **Firefox** 与 **Microsoft Edge** 浏览器扩展版本，以及独立单文件网页版。
 
+已上架 [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/nikke-装备洗词条期望计算器) 与 [Microsoft Edge 加载项](https://microsoftedge.microsoft.com/addons/detail/nikke-装备洗词条期望计算器/dkkmbpcdedjlbghehkacphjbbckiekkg)，可一键安装；离线安装包见 [Releases](https://github.com/Hoomarck/NIKKE_calc_addon/releases)。
+
 ## 核心功能
 
 - **完整策略与模拟工具**：输出最优起手锁定方案对比、分步行动指南、数值洗练阶段表、手动策略对比、数值总表及模拟洗练测试器。
@@ -21,13 +23,15 @@
 
 ## 安装方式
 
-前往本仓库 [Releases](https://github.com/Hoomarck/NIKKE_calc_addon/releases) 页面下载对应浏览器安装包：
+已上架官方应用商店，**推荐直接一键安装**（后续更新由商店自动推送）：
 
-### Firefox（通过 `.xpi` 安装）
+| 浏览器 | 商店地址 |
+| --- | --- |
+| 🦊 **Firefox** | [Firefox Add-ons · NIKKE 装备洗词条期望计算器](https://addons.mozilla.org/en-US/firefox/addon/nikke-装备洗词条期望计算器) |
+| 🌊 **Microsoft Edge** | [Edge 加载项 · NIKKE 装备洗词条期望计算器](https://microsoftedge.microsoft.com/addons/detail/nikke-装备洗词条期望计算器/dkkmbpcdedjlbghehkacphjbbckiekkg) |
 
-1. 在 Releases 下载已签名的 `nikke-calc-firefox-ext-signed.xpi`。
-2. 将 `.xpi` 文件直接拖入 Firefox 窗口，或在 `about:addons` → 齿轮图标 →「**从文件安装附加组件...**」中选择该文件，按提示确认安装。
-3. （仅调试）也可在 `about:debugging#/runtime/this-firefox` 点击「**临时载入附加组件...**」，选择 `nikke-calc-firefox-ext/manifest.json`。
+> [!TIP]
+> 两家商店均需 1–7 个工作日的审核才会显示新版本。想立即体验最新提交的版本，或希望先审查代码再安装，可使用下方「备用安装方式」。
 
 > [!IMPORTANT]
 > **首次使用需手动授权站点访问权限**
@@ -38,12 +42,15 @@
 >
 > 未授权时将无法读取角色 / 词条信息；如需完全不授权，请使用「纯手动模式」。
 
-### Microsoft Edge（解压 `.zip` 后通过开发者模式加载）
+<details>
+<summary><b>备用安装方式（商店不可用 / 开发调试）</b></summary>
 
-1. 在 Releases 下载 `nikke-calc-edge-ext.zip` 并**解压**到本地目录（确保该目录内直接包含 `manifest.json`）。
-2. 在 Edge 地址栏打开 `edge://extensions`。
-3. 开启页面左下角（或底部）的「**开发人员模式**」开关。
-4. 点击「**加载解压缩的扩展**」，选择解压后的文件夹即可完成安装。
+在 [Releases](https://github.com/Hoomarck/NIKKE_calc_addon/releases) 下载对应安装包：
+
+- **Firefox**：将 `.xpi` 直接拖入 Firefox 窗口，或在 `about:addons` → 齿轮图标 →「从文件安装附加组件...」中选择该文件；临时调试可用 `about:debugging#/runtime/this-firefox` →「临时载入附加组件...」选择 `nikke-calc-firefox-ext/manifest.json`。
+- **Microsoft Edge**：解压 `nikke-calc-edge-ext.zip`（确保目录内直接包含 `manifest.json`）→ 打开 `edge://extensions` → 开启「开发人员模式」→「加载解压缩的扩展」→ 选择该目录。
+
+</details>
 
 ---
 
