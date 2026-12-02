@@ -6,21 +6,22 @@
 //   EDGE_CLIENT_ID   Partner Center 的 Client ID（请求头 X-ClientID）
 //   EDGE_API_KEY     Partner Center 的 API Key（请求头 Authorization: ApiKey <key>）
 //
-// 流程：上传包（POST /submissions/draft/package）-> 轮询上传结果 -> 提交审核（POST /submissions）-> 轮询提交结果
 // 端点依据 Edge Add-ons Publish API v1.1：
 //   POST /v1/products/{productID}/submissions/draft/package   上传安装包
 //   POST /v1/products/{productID}/submissions                 提交审核
 // 认证：Authorization: ApiKey <key> + X-ClientID: <clientId>
 //
-// 用法：node scripts/edge-submit.mjs --package nikke-calc-edge-ext/dist/nikke-calc-edge-ext.zip [--notes "审核备注"]
+// 流程：上传包 -> 轮询上传结果 -> 提交审核 -> 轮询提交结果
+// 用法：node scripts/edge-submit.mjs --package <zip> [--notes "审核备注"]
 
 import fs from "node:fs";
-import path from "node:path";
 import process from "node:process";
 
 const API_BASE = "https://api.addons.microsoftedge.microsoft.com/v1";
 const POLL_INTERVAL_MS = 5_000;
 const POLL_TIMEOUT_MS = 15 * 60 * 1000;
+// 上传返回 202 后，操作记录可能需要几秒才可读；404 在此窗口内视为「尚未就绪」
+const NOT_FOUND_GRACE_MS = 90 * 1000;
 
 function argValue(flag, fallback = null) {
   const idx = process.argv.indexOf(flag);
@@ -31,7 +32,7 @@ function argValue(flag, fallback = null) {
 const productId = process.env.EDGE_PRODUCT_ID?.trim();
 const clientId = process.env.EDGE_CLIENT_ID?.trim();
 const apiKey = process.env.EDGE_API_KEY?.trim();
-const packagePath = path.resolve(argValue("--package", "nikke-calc-edge-ext/dist/nikke-calc-edge-ext.zip"));
+const packagePath = argValue("--package", "nikke-calc-edge-ext/dist/nikke-calc-edge-ext.zip");
 
 function fail(message, detail) {
   console.error(`::error::${message}`);
@@ -46,18 +47,24 @@ if (!fs.existsSync(packagePath)) {
   fail(`找不到待上传的安装包：${packagePath}`);
 }
 
-/** location 可能是绝对地址或 "/products/..." 相对路径 */
-function toRelativeUrl(location) {
-  try {
-    const url = new URL(location, API_BASE);
-    return url.pathname.replace(/^\/v1/, "") + url.search;
-  } catch {
-    return location.startsWith("/") ? location.replace(/^\/v1/, "") : `/${location}`;
-  }
+const SUBMIT_URL = `${API_BASE}/products/${productId}/submissions`;
+const UPLOAD_URL = `${SUBMIT_URL}/draft/package`;
+
+/**
+ * 把服务端返回的 Location 规整成可直接请求的绝对地址。
+ * Location 可能是绝对 URL，也可能是 "/v1/products/..."、"/products/..."、"products/..."。
+ */
+function normalizeUrl(location) {
+  const raw = String(location ?? "").trim().replace(/^["']|["']$/g, "");
+  if (!raw) return null;
+  if (/^https?:\/\//i.test(raw)) return raw;
+  const cleaned = raw
+    .replace(/^\/+/, "")
+    .replace(/^v1\/+/i, "");
+  return `${API_BASE}/${cleaned}`;
 }
 
-async function request(method, relativePath, { body, headers } = {}) {
-  const url = `${API_BASE}${relativePath.startsWith("/") ? "" : "/"}${relativePath}`;
+async function requestUrl(method, url, { body, headers } = {}) {
   const res = await fetch(url, {
     method,
     body,
@@ -82,14 +89,37 @@ function parseJson(text) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function pollOperation(relativePath, label) {
+/**
+ * 轮询操作状态。404 在 NOT_FOUND_GRACE_MS 内视为「操作记录尚未生成」，
+ * 超过宽限期仍 404 才判定为真正的地址错误。
+ */
+async function pollOperation(location, label) {
+  const url = normalizeUrl(location);
+  if (!url) fail(`${label}：响应缺少 Location 头，无法跟踪操作状态`);
+  console.log(`  ${label} 轮询地址：${url}`);
+
   const deadline = Date.now() + POLL_TIMEOUT_MS;
+  let notFoundAt = 0;
   let last = "";
+
   while (Date.now() < deadline) {
-    const res = await request("GET", relativePath);
+    const res = await requestUrl("GET", url);
+
+    if (res.status === 404) {
+      if (!notFoundAt) notFoundAt = Date.now();
+      const waited = Date.now() - notFoundAt;
+      if (waited > NOT_FOUND_GRACE_MS) {
+        fail(`${label}：操作记录不存在（HTTP 404，已等待 ${Math.round(waited / 1000)} 秒）`, res.text);
+      }
+      console.log(`  ${label} 记录尚未就绪（404），${Math.round(POLL_INTERVAL_MS / 1000)} 秒后重试…`);
+      await sleep(POLL_INTERVAL_MS);
+      continue;
+    }
+
     if (res.status >= 400) {
       fail(`${label}：轮询失败（HTTP ${res.status}）`, res.text);
     }
+
     const body = parseJson(res.text) ?? {};
     const status = body.status ?? body.Status ?? "";
     if (status && status !== last) {
@@ -105,42 +135,50 @@ async function pollOperation(relativePath, label) {
   fail(`${label}：等待超时（${Math.round(POLL_TIMEOUT_MS / 60000)} 分钟）`);
 }
 
-async function main() {
-  const zip = fs.readFileSync(packagePath);
-  // 版本号以仓库内 manifest 为准（打包产物通常放在 assets/ 等目录，不能就地推断）
-  const manifestPath = path.resolve("nikke-calc-edge-ext", "manifest.json");
-  const version = fs.existsSync(manifestPath)
-    ? JSON.parse(fs.readFileSync(manifestPath, "utf8")).version
-    : "(未知)";
-  console.log(`准备提交 Edge 扩展 v${version}（${(zip.length / 1024).toFixed(1)} KiB）`);
-  console.log(`  产品 ID：${productId}`);
-
-  // 1) 上传安装包
-  const upload = await request("POST", `/products/${productId}/submissions/draft/package`, {
+/** 上传安装包；若该版本已有草稿（409），直接复用已有草稿继续提交审核。 */
+async function uploadPackage(zip) {
+  const res = await requestUrl("POST", UPLOAD_URL, {
     body: zip,
     headers: { "Content-Type": "application/zip" },
   });
-  if (upload.status !== 202 && upload.status !== 200) {
-    if (upload.status === 401 || upload.status === 403) {
-      fail("Edge API 认证失败，请检查 EDGE_CLIENT_ID / EDGE_API_KEY 是否有发布权限", upload.text);
-    }
-    if (upload.status === 409) {
-      fail("Edge 已存在相同版本号或正在处理的提交，请先提升 manifest 版本号", upload.text);
-    }
-    fail(`上传安装包失败（HTTP ${upload.status}）`, upload.text);
-  }
-  const uploadLocation = upload.headers.get("location");
-  if (!uploadLocation) fail("上传响应缺少 Location 头，无法跟踪操作状态", upload.text);
-  console.log("已上传，等待平台校验…");
-  await pollOperation(toRelativeUrl(uploadLocation), "上传校验");
 
-  // 2) 提交审核：官方端点 POST /v1/products/{productId}/submissions
+  if (res.status === 202 || res.status === 200) {
+    console.log("已上传安装包，等待平台校验…");
+    await pollOperation(res.headers.get("location"), "上传校验");
+    return;
+  }
+
+  if (res.status === 409) {
+    console.log("::warning::该版本已存在待提交的草稿（HTTP 409），跳过上传，直接提交审核");
+    return;
+  }
+
+  if (res.status === 401 || res.status === 403) {
+    fail("Edge API 认证失败，请检查 EDGE_CLIENT_ID / EDGE_API_KEY 是否有发布权限", res.text);
+  }
+  fail(`上传安装包失败（HTTP ${res.status}）`, res.text);
+}
+
+async function main() {
+  const zip = fs.readFileSync(packagePath);
+  const manifestPath = "nikke-calc-edge-ext/manifest.json";
+  const version = fs.existsSync(manifestPath)
+    ? JSON.parse(fs.readFileSync(manifestPath, "utf8")).version
+    : "(未知)";
+
+  console.log(`准备提交 Edge 扩展 v${version}（${(zip.length / 1024).toFixed(1)} KiB）`);
+  console.log(`  ProductID：${productId}`);
+
+  await uploadPackage(zip);
+
+  // 提交审核：官方端点 POST /v1/products/{productID}/submissions
   const notes = argValue("--notes", "");
-  const submitRes = await request("POST", `/products/${productId}/submissions`, {
+  const submitRes = await requestUrl("POST", SUBMIT_URL, {
     ...(notes
       ? { body: JSON.stringify({ notes }), headers: { "Content-Type": "application/json" } }
       : {}),
   });
+
   if (submitRes.status !== 202 && submitRes.status !== 200) {
     if (submitRes.status === 409) {
       fail("Edge 已存在相同版本号或已有待处理的提交，请先提升 manifest 版本号", submitRes.text);
@@ -150,10 +188,14 @@ async function main() {
     }
     fail(`提交审核失败（HTTP ${submitRes.status}）`, submitRes.text);
   }
-  const submitLocation = submitRes.headers.get("location");
-  if (submitLocation) {
-    await pollOperation(toRelativeUrl(submitLocation), "提交审核");
+
+  const location = submitRes.headers.get("location");
+  if (location) {
+    await pollOperation(location, "提交审核");
+  } else {
+    console.log("提交已受理（响应未返回 Location，跳过轮询）");
   }
+
   console.log(`✅ Edge 扩展 v${version} 已提交审核`);
 }
 
