@@ -243,8 +243,7 @@
             <div id="f4TargetArea"></div>
             <button type="button" class="btn ghost sm full" id="f4AddTarget" style="margin-top:10px">＋ 添加一条目标词条</button>
             <div class="f4-note">
-              目标总值按<b>该词条落在指定件数上的数值之和</b>计算（保底下限）。填 <b>0</b> 表示只要求该词条存在，不限数值。<br>
-              单件装备上的数值互不相同，因此「件数 × 满阶」并不等于理论上限 —— 实际可达上限见每行的提示。
+              目标总值按<b>该词条落在指定件数上的数值之和</b>计算（保底下限）。填 <b>0</b> 表示只要求该词条存在，不限数值。
             </div>
 
             <!-- 底栏操作区：2 档搜索深度（快速 / 极限） + 开始计算 / 进度条 / 中止 -->
@@ -288,16 +287,7 @@
         </div>
       </div><!-- /row-2col（四件第 1 行） -->
 
-      <!-- 第 2 行：前置通栏 · 当前四件各词条已有总数值 -->
-      <div class="card">
-        <div class="card-h"><div class="num">3</div><h2>当前四件各词条已有总数值</h2><span class="sub">实时汇总</span></div>
-        <div class="card-b">
-          <div class="f4-sum" id="f4Summary"></div>
-          <div class="f4-note">仅统计四件装备<b>当前真实存在</b>的词条数值；未填的槽位不计入。</div>
-        </div>
-      </div>
-
-      <!-- 第 3 行：通栏 · 四件总值规划结果 -->
+      <!-- 第 2 行：通栏 · 四件总值规划结果 -->
       <div class="card">
         <div class="card-h f4-result-head">
           <div class="num">★</div><h2>四件总值规划结果</h2>

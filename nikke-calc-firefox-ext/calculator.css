@@ -1,3 +1,4 @@
+/* =====================================================================
    TDesign 设计规范 · 装备洗词条期望计算器
    ---------------------------------------------------------------------
    依据 TDesign 视觉宪法重构：
@@ -541,7 +542,6 @@ input[type=range]::-webkit-slider-thumb{
   background:var(--td-brand-light);
 }
 .tier-preview .p{color:var(--td-text-secondary);font-family:var(--sans);font-size:calc(12px + var(--fs-bump))}
-.range{flex:1;min-width:120px;display:flex;align-items:center;gap:8px}
 
 /* 多选一说明 */
 .req-multi-note{
@@ -654,8 +654,6 @@ input[type=range]::-webkit-slider-thumb{
 .kv .v{font-family:var(--mono);font-weight:500;color:var(--td-text-primary);text-align:right}
 .kv .v.cy{color:var(--td-brand-color)}
 .kv .v.gd{color:var(--td-warning-color)}
-.kv .v.rd{color:var(--td-error-color)}
-.kv .v.gr{color:var(--td-success-color)}
 
 /* ------------------------- 表格 ------------------------- */
 .tbl-wrap{
@@ -872,17 +870,6 @@ tr.best:hover td{background:var(--tint-cy-3)}
   font-size:calc(12px + var(--fs-bump));color:var(--td-text-secondary);
 }
 .f4-slot-val b{font-family:var(--mono);font-weight:500;color:var(--td-brand-color)}
-
-.f4-sum{display:flex;flex-wrap:wrap;gap:8px}
-.f4-chip{
-  display:inline-flex;align-items:baseline;gap:6px;
-  padding:4px 10px;border-radius:6px;
-  background:var(--bg-chip);border:1px solid var(--td-component-stroke);
-  font-size:calc(12px + var(--fs-bump));
-}
-.f4-chip .n{color:var(--td-text-secondary)}
-.f4-chip .c{color:var(--td-text-placeholder);font-family:var(--mono)}
-.f4-chip .v{font-family:var(--mono);font-weight:600;color:var(--td-brand-color)}
 
 .f4-target{
   border:1px solid var(--td-component-stroke);border-radius:8px;

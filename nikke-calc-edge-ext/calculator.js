@@ -216,7 +216,6 @@ import { callApi, ext, openSidePanel } from "./extension-api.js";
     renderFourBindBar();
     renderFourItems();
     renderFourTargets();
-    renderFourSummary();
     f4Refresh(false);
     return true;
   }
@@ -794,8 +793,7 @@ import { callApi, ext, openSidePanel } from "./extension-api.js";
           '<div style="margin-top:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
             '<span class="slot-badge ' + (achieved ? 'ok' : 'no') + '">' +
               (achieved ? '当前阶数已满足目标' : (isTarget ? '未达目标阶数' : '非目标词条')) + '</span>' +
-            '<span style="font-size:calc(10.5px + var(--fs-bump));color:var(--txt-3)">' +
-              (s.locked ? '已锁定：不会被「变更效果」重掷' : '未锁定：「变更效果」会重掷它，「变更数值」只换阶数') + '</span>' +
+            (s.locked ? '<span style="font-size:calc(10.5px + var(--fs-bump));color:var(--txt-3)">已锁定：不会被「变更效果」重掷</span>' : '') +
           '</div>' : '') +
       '</div>';
     }
@@ -1090,8 +1088,7 @@ import { callApi, ext, openSidePanel } from "./extension-api.js";
       if (state.mode === 'four') {
         renderFourItems();
         renderFourTargets();
-        renderFourSummary();
-        /* 参数变动只刷新校验与汇总并提示，不打断当前查看的结果 */
+        /* 参数变动只刷新校验并提示，不打断当前查看的结果 */
         f4SetDirty(true, state.four.result
           ? '高级参数已更新，点击「开始计算」按当前设置重新求解（下方结果对应旧参数）'
           : '高级参数已更新，点击「开始计算」');
@@ -1573,18 +1570,14 @@ import { callApi, ext, openSidePanel } from "./extension-api.js";
         '因此为保种类而锁住的低阶目标词条，在这里要<b>先解锁</b>才能重刷。</div>' +
       '</div></div>' +
       '<div class="step"><div class="step-n">2</div><div class="step-c">' +
-        '<div class="t">保留当前 / 应用更改：低阶数值会一直占着池子</div>' +
-        '<div class="d">每次「变更数值」会先给出新数值，你可以<b>保留当前</b>（什么都不变，只付一次洗练费）' +
-        '或<b>应用更改</b>。同一件装备上<b>不会出现两个相同数值</b>，所以当前这 3 个数值始终把对应档位挡在池外，' +
-        '未锁定槽位只能从剩下的 12 个阶数里不放回抽取。<br>' +
-        '由此得到一条反直觉但确实更省的打法：<b>先留着低阶（出现率 12% 等）的数值不换</b>，' +
-        '等于把最常见的高概率档位永久移出池子，其余槽位抽到高阶的概率随之变高；' +
-        '而占着一个 15 阶（1%）反而会把稀有的高阶挡掉。</div>' +
+        '<div class="t">各未锁定槽位独立抽取 1–15 阶</div>' +
+        '<div class="d">每次「变更数值」会为每个未锁定槽位按阶数概率表<b>独立有放回抽取 1–15 阶</b>，' +
+        '三个槽位可以同时洗出相同阶数（含同时 15 阶）。</div>' +
       '</div></div>' +
       '<div class="step"><div class="step-n">3</div><div class="step-c">' +
         '<div class="t">只在「出现目标阶数」时才应用并锁定</div>' +
         '<div class="d">保留当前<b>不需要付锁定费</b>；只有当新数值带来新的达标槽位时才「应用更改」，' +
-        '此时才按顺序支付锁定石头把达标槽位锁住，之后它不再参与重掷、并继续占用数值池。</div>' +
+        '此时才按顺序支付锁定石头把达标槽位锁住，之后它不再参与重掷。</div>' +
       '</div></div>' +
       '<div class="step"><div class="step-n">4</div><div class="step-c">' +
         '<div class="t">每次成本 = 基础消耗 + 已锁定数 × 额外消耗</div>' +
@@ -1954,10 +1947,6 @@ import { callApi, ext, openSidePanel } from "./extension-api.js";
     for (var k = 0; k < state.cfg.types.length; k++) if (state.cfg.types[k].id === id) return state.cfg.types[k];
     return null;
   }
-  function f4TypeIndex(id) {
-    for (var k = 0; k < state.cfg.types.length; k++) if (state.cfg.types[k].id === id) return k;
-    return -1;
-  }
   function f4Val(id, tier) {
     var t = f4Type(id);
     if (!t) return 0;
@@ -2276,23 +2265,6 @@ import { callApi, ext, openSidePanel } from "./extension-api.js";
       addBtn.title = tgs.length >= 9 ? '最多 9 种词条（游戏内固定 9 种）'
         : (canAdd ? '' : '请先为现有目标选择词条');
     }
-  }
-
-  /* ---------- 渲染：当前四件词条数值汇总 ---------- */
-  function renderFourSummary() {
-    var area = $('#f4Summary');
-    if (!area) return;
-    var map = f4CurrentTotals();
-    var any = false, html = '';
-    state.cfg.types.forEach(function (t) {
-      var r = map[t.id];
-      if (!r || r.slots === 0) return;
-      any = true;
-      html += '<span class="f4-chip"><span class="n">' + esc(t.name) + '</span>' +
-        '<span class="c">' + r.items + ' 件</span>' +
-        '<span class="v">' + f4BpTxt(r.bp) + '</span></span>';
-    });
-    area.innerHTML = any ? html : '<span class="hint">四件装备都还没有填入任何词条。</span>';
   }
 
   /* ---------- 求解 ---------- */
@@ -3254,7 +3226,6 @@ import { callApi, ext, openSidePanel } from "./extension-api.js";
     if (mode === 'four') {
       renderFourItems();
       renderFourTargets();
-      renderFourSummary();
       /* 首次进入四件模式：若还没有任何结果，自动按默认档算一次，避免空白 */
       if (!state.four.result && !f4Running && !state.four.dirty) f4Solve();
       else f4SyncControls();
@@ -3275,7 +3246,6 @@ import { callApi, ext, openSidePanel } from "./extension-api.js";
     if (full) {
       renderFourItems();
       renderFourTargets();
-      renderFourSummary();
     }
     f4SetDirty(true, state.four.result
       ? '参数已更新，点击「开始计算」按当前设置重新求解（下方结果对应旧参数）'
@@ -3284,7 +3254,6 @@ import { callApi, ext, openSidePanel } from "./extension-api.js";
     f4Timer = setTimeout(function () {
       f4Timer = null;
       if (state.mode !== 'four') return;      // 已切走：丢弃这次刷新
-      if (!full) { renderFourSummary(); }
       /* 若当前还没有任何结果（首屏 / 错误态），直接按新参数求解一次，省去多余点击 */
       if (!state.four.result && !f4Running) f4Solve();
     }, full ? 260 : 380);

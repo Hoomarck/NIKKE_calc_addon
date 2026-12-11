@@ -134,3 +134,14 @@ test("packaged .zip and .xpi contain exact POSIX-path runtime files and exclude 
     assert.ok(!name.startsWith("dist/"), `Dist leaked into package: ${name}`);
   }
 });
+
+test("CSS stylesheets have balanced comments and valid :root light-theme tokens", () => {
+  for (const cssName of ["calculator.css", "sidebar.css"]) {
+    const css = fs.readFileSync(path.join(EXT_ROOT, cssName), "utf8");
+    const opens = (css.match(/\/\*/g) || []).length;
+    const closes = (css.match(/\*\//g) || []).length;
+    assert.equal(opens, closes, `${cssName} has unbalanced /* */ comments (${opens} vs ${closes})`);
+    const stripped = css.replace(/\/\*[\s\S]*?\*\//g, "").trimStart();
+    assert.ok(stripped.startsWith(":root{"), `${cssName} must start with :root{ after leading comments (light theme tokens)`);
+  }
+});
