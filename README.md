@@ -72,16 +72,6 @@
 4. 右栏将实时计算并展示「**计算结果**」「**初始状态处置与起手方案对比**」以及「**策略详情**」（分步行动指南、数值洗练阶段、手动策略对比、数值总表、模拟洗练测试器）。
 5. 若无需同步账号，可点击顶部「**纯手动模式**」直接录入词条进行计算。
 
----
-
-## 仓库结构
-
-- `nikke-calc-firefox-ext/` — Firefox (Manifest V3) 扩展源码、测试与打包脚本
-- `nikke-calc-edge-ext/` — Microsoft Edge / Chromium (Manifest V3) 扩展源码、测试与打包脚本（迁移细节见 [nikke-calc-edge-ext/README.md](nikke-calc-edge-ext/README.md)）
-- `NIKKE-装备洗词条期望计算器.html` — 独立单文件网页版计算器（同时作为扩展计算引擎一致性的测试基准）
-- `implementation_plan.md` — 架构与功能设计说明
-- `PRIVACY.md` / [`docs/privacy-policy.html`](docs/privacy-policy.html) — 隐私政策（中文 / English）
-- `LICENSE` — 仓库许可协议
 
 ---
 
