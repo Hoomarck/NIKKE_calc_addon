@@ -44,6 +44,45 @@ function loadEngineFromSource(source, filename) {
   return context.NIKKE_ENGINE || context.window.NIKKE_ENGINE;
 }
 
+/* 对拍两侧都在独立的 vm 域里执行：先把结果转成宿主普通对象，
+   便于 assert.deepEqual 做跨域比较（不同 realm 的原型链不参与比较）。 */
+function toHostValue(v) {
+  if (v === null || typeof v !== "object") return v;
+  if (Array.isArray(v) || ArrayBuffer.isView(v)) {
+    return Array.from(v, (item) => toHostValue(item));
+  }
+  const out = {};
+  for (const k of Object.keys(v)) {
+    const val = v[k];
+    if (typeof val !== "function") out[k] = toHostValue(val);
+  }
+  return out;
+}
+
+/* 求解耗时（elapsedMs）每次运行都不同，只属于诊断展示，不参与算法对拍。 */
+function stripVolatile(v) {
+  if (v === null || typeof v !== "object") return v;
+  if (Array.isArray(v)) return v.map(stripVolatile);
+  const out = {};
+  for (const k of Object.keys(v)) {
+    if (k === "elapsedMs") continue;
+    out[k] = stripVolatile(v[k]);
+  }
+  return out;
+}
+
+function plainResult(v) {
+  return stripVolatile(toHostValue(v));
+}
+
+function loadHtmlEngine() {
+  return loadEngineFromSource(extractHtmlEngineSource(), "orig-html-engine.js");
+}
+
+function loadExtEngine() {
+  return loadEngineFromSource(fs.readFileSync(ENGINE_JS_PATH, "utf8"), "engine.js");
+}
+
 test("engine.js matches original HTML NIKKE_ENGINE source byte-for-byte (SHA-256)", () => {
   const expectedSrc = extractHtmlEngineSource();
   const actualSrc = fs.readFileSync(ENGINE_JS_PATH, "utf8").replace(/\r\n/g, "\n");
@@ -56,8 +95,8 @@ test("engine.js matches original HTML NIKKE_ENGINE source byte-for-byte (SHA-256
 });
 
 test("engine.js produces identical solve() results to original HTML engine across all scenarios", () => {
-  const origEngine = loadEngineFromSource(extractHtmlEngineSource(), "orig-html-engine.js");
-  const extEngine = loadEngineFromSource(fs.readFileSync(ENGINE_JS_PATH, "utf8"), "engine.js");
+  const origEngine = loadHtmlEngine();
+  const extEngine = loadExtEngine();
 
   assert.equal(extEngine.VERSION, origEngine.VERSION);
 
@@ -182,19 +221,6 @@ test("engine.js produces identical solve() results to original HTML engine acros
     },
   ];
 
-  function toHostValue(v) {
-    if (v === null || typeof v !== "object") return v;
-    if (Array.isArray(v) || ArrayBuffer.isView(v)) {
-      return Array.from(v, (item) => toHostValue(item));
-    }
-    const out = {};
-    for (const k of Object.keys(v)) {
-      const val = v[k];
-      if (typeof val !== "function") out[k] = toHostValue(val);
-    }
-    return out;
-  }
-
   for (const sc of scenarios) {
     const expected = toHostValue(origEngine.solve(
       structuredClone(sc.cfg),
@@ -217,4 +243,195 @@ test("engine.js produces identical solve() results to original HTML engine acros
     assert.deepEqual(actual.guide, expected.guide, `${sc.name}: guide mismatch`);
     assert.deepEqual(actual.phase2, expected.phase2, `${sc.name}: phase2 mismatch`);
   }
+});
+
+/* ===========================================================================
+ * 阶段二「变更数值」：15 个阶位全部可用，每个未锁定槽位每轮独立、有放回地
+ * 按 tierProbs 抽 1~15 阶（新规则）。因此「该槽位第一次抽到 >= τ 时停在哪一阶」
+ * 与该槽位的历史、与其它槽位都无关：期望洗练次数恒为 1 / P(tier >= τ)。
+ * 这里既做解析值校验，也做双端引擎逐字段对拍。
+ * ======================================================================== */
+test("phase 2 re-rolls tiers independently over all 15 tiers (analytic + HTML parity)", () => {
+  const origEngine = loadHtmlEngine();
+  const extEngine = loadExtEngine();
+
+  const tierProbs = extEngine.DEFAULT_TIER_PROBS.slice();
+  assert.equal(tierProbs.length, 15);
+  assert.ok(tierProbs.every((p) => p > 0), "15 个阶位必须全部可用（新规则每一阶都可能出现）");
+
+  const probGE = (minTier) =>
+    tierProbs.slice(Math.max(0, minTier - 1)).reduce((a, b) => a + b, 0) / 100;
+
+  for (let minTier = 2; minTier <= 15; minTier += 1) {
+    const buildCfg = (engine) => {
+      const cfg = engine.defaultConfig();
+      cfg.reqs = [{ cands: ["atk"], minTier }];
+      return cfg;
+    };
+
+    const expected = plainResult(origEngine.solve(
+      buildCfg(origEngine),
+      origEngine.defaultStart(),
+      {}
+    ));
+    const actual = plainResult(extEngine.solve(
+      buildCfg(extEngine),
+      extEngine.defaultStart(),
+      {}
+    ));
+
+    assert.deepEqual(actual, expected, `minTier=${minTier}: 双端结果必须逐字段一致`);
+    assert.equal(actual.ok, true, `minTier=${minTier}: solve 应成功`);
+    assert.ok(actual.phase2 && actual.phase2.entry, `minTier=${minTier}: 缺少阶段二报告`);
+
+    /* phase2.entry[1] = 阶段二起点（目标槽位未达标）的期望洗练次数 */
+    const expectedRolls = 1 / probGE(minTier);
+    const actualRolls = actual.phase2.entry[1];
+    assert.ok(
+      Math.abs(actualRolls - expectedRolls) <= 1e-9 * expectedRolls,
+      `minTier=${minTier}: 期望洗练次数 ${actualRolls} != 1/P(>=${minTier}) = ${expectedRolls}`
+    );
+  }
+
+  /* 纯阶段二场景：目标词条已在第 1 阶、要求 >= 15 阶 —— 不需要任何阶段一洗练，
+     只有 15 阶（概率 1%）的独立重掷，期望正好 100 次。 */
+  const buildPureCfg = (engine) => {
+    const cfg = engine.defaultConfig();
+    cfg.reqs = [{ cands: ["atk"], minTier: 15 }];
+    return cfg;
+  };
+  const pureStart = {
+    slots: [
+      { type: "atk", tier: 1, locked: false },
+      { type: null, tier: 1, locked: false },
+      { type: null, tier: 1, locked: false },
+    ],
+  };
+
+  const pureExpected = plainResult(origEngine.solve(
+    buildPureCfg(origEngine),
+    structuredClone(pureStart),
+    {}
+  ));
+  const pureActual = plainResult(extEngine.solve(
+    buildPureCfg(extEngine),
+    structuredClone(pureStart),
+    {}
+  ));
+
+  assert.deepEqual(pureActual, pureExpected);
+  assert.equal(pureActual.p1Only, true, "目标词条已在场时应当只走阶段二");
+  assert.ok(Math.abs(pureActual.totals.phase1Stones) < 1e-12, "纯阶段二不应产生阶段一消耗");
+  assert.ok(
+    Math.abs(pureActual.phase2.entry[1] - 1 / probGE(15)) <= 1e-9 * (1 / probGE(15)),
+    "15 阶独立重掷的期望次数应为 1 / P(tier >= 15) = 100"
+  );
+});
+
+/* ===========================================================================
+ * 四件总值规划：1 词条（跨件动态联动 DP）、2 词条 extreme（二维跨件动态 DP）、
+ * 3+ 目标 extreme（精确分支定界）。两侧引擎必须逐字段一致，且确实走到了对应
+ * 算法分支（不是回退成静态分件），保证扩展内 engine.js 与独立 HTML 同源同解。
+ * 用 9 种词条中仅目标词条有权重 + 4 个可用阶位的小配置，让 extreme 档在秒级收敛。
+ * ======================================================================== */
+function buildFourEquipConfig(engine, activeTypeIds) {
+  const cfg = engine.defaultConfig();
+  const perType = Math.floor(100 / activeTypeIds.length);
+  cfg.types = cfg.types.map((t) => ({
+    ...t,
+    weight: activeTypeIds.includes(t.id) ? perType : 0,
+  }));
+  const rest = 100 - perType * activeTypeIds.length;
+  if (rest) {
+    const last = cfg.types.find((t) => t.id === activeTypeIds[activeTypeIds.length - 1]);
+    last.weight += rest;
+  }
+  cfg.tierProbs = [25, 0, 0, 0, 25, 0, 0, 0, 0, 25, 0, 0, 0, 0, 25];
+  return cfg;
+}
+
+function compareFourEquipPlans({ activeTypeIds, targets, opts }) {
+  const origEngine = loadHtmlEngine();
+  const extEngine = loadExtEngine();
+
+  const expected = plainResult(origEngine.solveFourEquipments(
+    buildFourEquipConfig(origEngine, activeTypeIds),
+    origEngine.defaultFourStarts(),
+    structuredClone(targets),
+    { ...opts }
+  ));
+  const actual = plainResult(extEngine.solveFourEquipments(
+    buildFourEquipConfig(extEngine, activeTypeIds),
+    extEngine.defaultFourStarts(),
+    structuredClone(targets),
+    { ...opts }
+  ));
+
+  assert.deepEqual(actual, expected, "双端 solveFourEquipments 结果必须逐字段一致");
+  return { actual, expected };
+}
+
+test("four-equip planning: single value target uses the 1D cross-item dynamic DP (HTML parity)", () => {
+  const { actual } = compareFourEquipPlans({
+    activeTypeIds: ["atk", "elite"],
+    targets: [{ type: "atk", count: 2, targetValue: 15 }],
+    opts: { effort: "fast" },
+  });
+
+  assert.equal(actual.ok, true, JSON.stringify(actual.errors));
+  assert.equal(actual.strategy, "dynamic-dp", "单数值目标应走跨件动态联动 DP");
+  assert.equal(actual.exact, true);
+  assert.ok(actual.dynamic, "缺少 dynamic 结果块");
+  assert.ok(actual.dynamic.expectedStones <= actual.dynamic.staticBaselineStones + 1e-9,
+    "动态联动不应比静态分件更贵");
+  assert.ok(actual.dynamic.firstStep && actual.dynamic.firstStep.itemIndex >= 0);
+  assert.ok(actual.dynamic.branches.length >= 1, "应给出第一件洗出不同阶数后的调整表");
+  assert.ok(actual.targets.every((t) => t.satisfied), "每个目标都必须保底达标");
+});
+
+test("four-equip planning: two value targets in extreme effort use the 2D cross-item dynamic DP (HTML parity)", () => {
+  const { actual } = compareFourEquipPlans({
+    activeTypeIds: ["atk", "elite"],
+    targets: [
+      { type: "atk", count: 2, targetValue: 15 },
+      { type: "elite", count: 2, targetValue: 30 },
+    ],
+    opts: { effort: "extreme", timeBudgetMs: 0 },
+  });
+
+  assert.equal(actual.ok, true, JSON.stringify(actual.errors));
+  assert.equal(actual.strategy, "dynamic-dp", "双数值目标极限档应走二维跨件动态联动 DP");
+  assert.equal(actual.exact, true);
+  assert.equal(actual.unlimited, true);
+  assert.ok(actual.dynamic, "缺少 dynamic 结果块");
+  assert.equal(actual.dynamic.dimensions, 2);
+  assert.ok(actual.dynamic.dynamicStates > 0, "二维 DP 应统计到状态数");
+  assert.ok(actual.dynamic.branches.length > 0, "应给出第一件洗出不同双阶数组合后的调整表");
+  for (const branch of actual.dynamic.branches) {
+    assert.ok(branch.prob > 0 && branch.prob <= 1 + 1e-12, "分支概率必须落在 (0, 1]");
+  }
+  assert.equal(actual.dynamicSearched, actual.totalAssignments, "极限档应覆盖全部候选分配");
+  assert.ok(actual.targets.every((t) => t.satisfied), "每个目标都必须保底达标");
+});
+
+test("four-equip planning: 3+ value targets in extreme effort use exact branch-and-bound (HTML parity)", () => {
+  const { actual } = compareFourEquipPlans({
+    activeTypeIds: ["atk", "elite", "ammo"],
+    targets: [
+      { type: "atk", count: 1, targetValue: 10 },
+      { type: "elite", count: 1, targetValue: 20 },
+      { type: "ammo", count: 1, targetValue: 20 },
+    ],
+    opts: { effort: "extreme", timeBudgetMs: 0 },
+  });
+
+  assert.equal(actual.ok, true, JSON.stringify(actual.errors));
+  assert.equal(actual.strategy, "branch-bound", "3+ 数值目标极限档应走精确分支定界");
+  assert.equal(actual.exact, true);
+  assert.equal(actual.bnbTruncated, false);
+  assert.ok(actual.totalAssignments > 0);
+  assert.equal(actual.bnbSearched, actual.totalAssignments, "分支定界应完整搜索全部候选分配");
+  assert.ok(actual.bnbNodes > 0, "应统计到分支定界搜索节点数");
+  assert.equal(actual.dynamic, null, "分支定界路径不应返回动态联动结果块");
+  assert.ok(actual.targets.every((t) => t.satisfied), "每个目标都必须保底达标");
 });

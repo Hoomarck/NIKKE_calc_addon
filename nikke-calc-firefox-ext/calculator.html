@@ -25,6 +25,14 @@
       </div>
       <div class="top-badge">
         <button type="button" class="btn ghost sm" id="btnOpenSidebar" title="打开侧边栏进行 Blablalink 登录与同步">📂 侧边栏同步</button>
+        <div class="mode-switch" role="group" aria-label="计算模式">
+          <button type="button" data-mode-set="single" aria-pressed="true" title="单件洗练计算">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6"/></svg><span>单件洗练计算</span>
+          </button>
+          <button type="button" data-mode-set="four" aria-pressed="false" title="四件装备总值规划">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>四件总值规划</span>
+          </button>
+        </div>
         <div class="theme-switch" role="group" aria-label="界面主题">
           <button type="button" data-theme-set="auto" aria-pressed="true" title="跟随系统外观">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span class="ic-txt">自动</span>
@@ -118,9 +126,13 @@
     </div>
   </section>
 
-  <div class="grid">
-    <!-- ================= 左栏：输入 ================= -->
-    <div>
+  <div class="stack">
+
+    <!-- ================= 单件洗练计算 ================= -->
+    <div class="mode-pane on" id="paneSingle">
+
+      <!-- 第 1 行：顶部双栏并列 -->
+      <div class="row-2col">
       <div class="card">
         <div class="card-h"><div class="num">1</div><h2>初始状态（当前装备）</h2><span class="sub">预锁定 / 已有词条</span></div>
         <div class="card-b" id="slotArea"></div>
@@ -141,14 +153,18 @@
         </div>
       </div>
 
-      <div class="card">
-        <div class="card-h"><div class="num">3</div><h2>手动策略对比</h2><span class="sub">可选</span></div>
+      </div><!-- /row-2col（单件第 1 行） -->
+
+      <!-- 第 2 行：通栏 · 手动策略对比（紧凑，默认收起展开区） -->
+      <div class="card manual-compact">
+        <div class="card-h"><div class="num">3</div><h2>手动策略对比</h2><span class="sub">可选 · 默认关闭</span></div>
         <div class="card-b">
-          <div class="row" style="margin-bottom:10px">
+          <div class="row">
             <label class="switch"><input type="checkbox" id="manualOn"><span class="slider"></span></label>
             <span style="font-size:calc(12px + var(--fs-bump));color:var(--txt-2)">启用手动指定锁定策略</span>
           </div>
           <div id="manualArea" style="display:none">
+            <div class="manual-fields">
             <div class="field">
               <label class="lbl">槽位锁定优先级 <span class="hint">（数字越小越优先）</span></label>
               <div class="row" id="prioArea"></div>
@@ -164,45 +180,12 @@
               <label class="lbl">阶段一只锁「已达到」的目标词条 <span class="hint">（0 = 低阶也锁）</span></label>
               <select id="manMinBand"></select>
             </div>
+            </div><!-- /manual-fields -->
           </div>
         </div>
       </div>
 
-      <div class="card" id="advCard">
-        <div class="card-h adv-head" id="advHead" role="button" tabindex="0" aria-expanded="false" aria-controls="advBody">
-          <div class="num">4</div><h2>高级参数</h2>
-          <span class="sub">可编辑 · 默认收起</span>
-          <span class="adv-caret" aria-hidden="true">▾</span>
-        </div>
-        <div class="card-b" id="advBody" hidden>
-          <div class="field">
-            <label class="lbl">槽位出现概率 <span class="hint">（第 1/2/3 槽位，%）</span></label>
-            <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px" id="slotProbArea"></div>
-          </div>
-          <div class="field">
-            <label class="lbl">洗练 / 锁定成本</label>
-            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px" id="costArea"></div>
-          </div>
-          <div class="field">
-            <label class="lbl">词条种类权重 <span class="hint">（合计须 = 100%）</span></label>
-            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px" id="weightArea"></div>
-            <div class="mini-note" id="weightSum"></div>
-          </div>
-          <div class="field">
-            <label class="lbl">1~15 阶出现概率 <span class="hint">（合计须 = 100%）</span></label>
-            <div id="tierProbArea" style="display:grid;grid-template-columns:repeat(5,1fr);gap:5px"></div>
-            <div class="mini-note" id="tierSum"></div>
-          </div>
-          <div class="row" style="margin-top:12px">
-            <button type="button" class="btn ghost sm" id="resetParams">恢复默认参数</button>
-            <button type="button" class="btn ghost sm" id="exportCfg">复制配置 JSON</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ================= 右栏：结果 ================= -->
-    <div>
+      <!-- 第 3 行：通栏 · 计算结果 -->
       <div class="card">
         <div class="card-h"><div class="num">★</div><h2>计算结果</h2><span class="sub" id="resultSub">—</span></div>
         <div class="card-b" id="resultArea">
@@ -210,6 +193,7 @@
         </div>
       </div>
 
+      <!-- 第 4 行：通栏 · 策略详情 -->
       <div class="card" id="detailCard" style="display:none">
         <div class="card-h"><div class="num">⎔</div><h2>策略详情</h2><span class="sub">分步行动指南</span></div>
         <div class="card-b">
@@ -227,6 +211,147 @@
           <div class="tabpane" id="pane-sim"></div>
         </div>
       </div>
+    </div><!-- /#paneSingle -->
+
+    <!-- ================= 四件总值规划 ================= -->
+    <div class="mode-pane" id="paneFour" hidden>
+
+      <!-- 第 1 行：顶部双栏并列 -->
+      <div class="row-2col">
+        <div class="card">
+          <div class="card-h"><div class="num">1</div><h2>四件装备初始状态</h2><span class="sub">头 / 胸 / 手 / 足 · 各 3 槽位</span></div>
+          <div class="card-b">
+            <div class="ext-f4-bind" id="f4BindBar" hidden>
+              <span class="ext-f4-bind-txt" id="f4BindText">—</span>
+              <label class="ext-import-filter ext-import-filter-sm" title="选择 / 切换角色时，自动把该角色四件企业装的当前 3 槽词条与阶数带入下方四件初始装备">
+                <input type="checkbox" id="f4AutoSync" checked>
+                <span>选择角色时自动同步</span>
+              </label>
+              <button type="button" class="btn ghost sm" id="btnF4Resync">重新从角色同步四件</button>
+            </div>
+            <div id="f4ItemArea"></div>
+            <div class="row" style="margin-top:10px">
+              <button type="button" class="btn ghost sm" id="f4ClearAll">全部清空</button>
+              <span class="hint">预锁定开关会如实带入引擎：已锁定的槽位不会被「变更效果」重掷。</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" id="f4TargetCard">
+          <div class="card-h"><div class="num">2</div><h2>全局目标词条与期望总数值</h2><span class="sub" id="f4TargetSub">—</span></div>
+          <div class="card-b">
+            <div id="f4TargetArea"></div>
+            <button type="button" class="btn ghost sm full" id="f4AddTarget" style="margin-top:10px">＋ 添加一条目标词条</button>
+            <div class="f4-note">
+              目标总值按<b>该词条落在指定件数上的数值之和</b>计算（保底下限）。填 <b>0</b> 表示只要求该词条存在，不限数值。<br>
+              单件装备上的数值互不相同，因此「件数 × 满阶」并不等于理论上限 —— 实际可达上限见每行的提示。
+            </div>
+
+            <!-- 底栏操作区：2 档搜索深度（快速 / 极限） + 开始计算 / 进度条 / 中止 -->
+            <div class="f4-opbar" id="f4OpBar">
+              <span class="lbl">搜索深度</span>
+              <div class="f4-effort" role="group" aria-label="搜索深度档位">
+                <button type="button" data-f4-effort="fast" aria-pressed="true" title="约 5 秒内给出结果（默认档位）">快速</button>
+                <button type="button" data-f4-effort="extreme" aria-pressed="false" title="无时长限制，持续寻优直到穷举完成或手动中止 · 全局最优">极限（无时长限制 · 全局最优）</button>
+              </div>
+              <div class="right">
+                <span class="hint" id="f4WorkerState">—</span>
+                <button type="button" class="btn primary" id="f4Start">开始计算</button>
+              </div>
+            </div>
+
+            <!-- 参数已更新提示（不打断当前查看的结果） -->
+            <div class="f4-dirty" id="f4Dirty" hidden>
+              <span class="ic">↻</span>
+              <span id="f4DirtyText">参数已更新，点击「开始计算」</span>
+            </div>
+
+            <!-- 进度条 + 中止按钮（计算进行中显示） -->
+            <div class="f4-progress" id="f4Progress" hidden>
+              <div class="top">
+                <span class="ttl"><span class="spin"></span> 正在寻优…</span>
+                <span class="phase" id="f4ProgPhase">准备中</span>
+                <div class="right">
+                  <button type="button" class="btn danger sm" id="f4Abort">中止</button>
+                </div>
+              </div>
+              <div class="bar" id="f4ProgBarWrap"><i id="f4ProgBar"></i></div>
+              <div class="stats">
+                <span>已用时 <b id="f4ProgElapsed">0.0</b> s</span>
+                <span id="f4ProgRemainWrap">剩余 <b id="f4ProgRemain">—</b></span>
+                <span>已搜索方案 <b id="f4ProgSearched">0</b> / <b id="f4ProgTotal">—</b></span>
+                <span>单件求解 <b id="f4ProgSolves">0</b> 次</span>
+                <span class="best">当前最优 <b id="f4ProgBest">—</b> 颗</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div><!-- /row-2col（四件第 1 行） -->
+
+      <!-- 第 2 行：前置通栏 · 当前四件各词条已有总数值 -->
+      <div class="card">
+        <div class="card-h"><div class="num">3</div><h2>当前四件各词条已有总数值</h2><span class="sub">实时汇总</span></div>
+        <div class="card-b">
+          <div class="f4-sum" id="f4Summary"></div>
+          <div class="f4-note">仅统计四件装备<b>当前真实存在</b>的词条数值；未填的槽位不计入。</div>
+        </div>
+      </div>
+
+      <!-- 第 3 行：通栏 · 四件总值规划结果 -->
+      <div class="card">
+        <div class="card-h f4-result-head">
+          <div class="num">★</div><h2>四件总值规划结果</h2>
+          <div class="f4-viewswitch" id="f4ViewSwitch" role="group" aria-label="计算方式">
+            <button type="button" data-f4-view="dynamic" aria-pressed="true" title="四件一起规划：按第 1 件实际洗出的结果动态调整后面几件的门槛">全局计算</button>
+            <button type="button" data-f4-view="static" aria-pressed="false" title="每件独立给定目标阶数，作为对照基线">单件逐个计算</button>
+          </div>
+          <span class="sub" id="f4ResultSub">—</span>
+        </div>
+        <div class="card-b">
+          <div id="f4ResultArea">
+            <div class="empty"><div class="big">◈</div>在上方填好四件初始状态与目标词条后，点击「开始计算」求解最优分配方案</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 第 4 行：通栏 · 四部位推荐方案 -->
+      <div class="card" id="f4PlanCard" style="display:none">
+        <div class="card-h"><div class="num">⎔</div><h2>四部位推荐方案</h2><span class="sub">自动分配 · 可带入单件查看详细指南</span></div>
+        <div class="card-b" id="f4PlanArea"></div>
+      </div>
+    </div><!-- /#paneFour -->
+
+    <!-- ================= 高级参数（两模式共用，通栏置底，默认收起） ================= -->
+    <div class="card" id="advCard">
+      <div class="card-h adv-head" id="advHead" role="button" tabindex="0" aria-expanded="false" aria-controls="advBody">
+        <div class="num">⚙</div><h2>高级参数</h2>
+        <span class="sub">两模式共用 · 可编辑 · 默认收起</span>
+        <span class="adv-caret" aria-hidden="true">▾</span>
+      </div>
+      <div class="card-b" id="advBody" hidden>
+        <div class="field">
+          <label class="lbl">槽位出现概率 <span class="hint">（第 1/2/3 槽位，%）</span></label>
+          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px" id="slotProbArea"></div>
+        </div>
+        <div class="field">
+          <label class="lbl">洗练 / 锁定成本</label>
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px" id="costArea"></div>
+        </div>
+        <div class="field">
+          <label class="lbl">词条种类权重 <span class="hint">（合计须 = 100%）</span></label>
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px" id="weightArea"></div>
+          <div class="mini-note" id="weightSum"></div>
+        </div>
+        <div class="field">
+          <label class="lbl">1~15 阶出现概率 <span class="hint">（合计须 = 100%）</span></label>
+          <div id="tierProbArea" style="display:grid;grid-template-columns:repeat(5,1fr);gap:5px"></div>
+          <div class="mini-note" id="tierSum"></div>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button type="button" class="btn ghost sm" id="resetParams">恢复默认参数</button>
+          <button type="button" class="btn ghost sm" id="exportCfg">复制配置 JSON</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -234,11 +359,6 @@
     <b>模型说明</b>：本工具使用<b>精确马尔可夫决策过程（MDP）</b>求解，不是蒙特卡洛近似。
     状态为（已锁定槽位集合, 各槽位词条标签），标签携带「阶数档位」，因此「低阶暂存词条」与「已达标词条」被自然区分；
     转移概率由「槽位出现概率 × 不放回加权的词条种类联合分布 × 阶数分布」解析枚举得到，词条种类互斥导致的动态分母也已完整建模。<br>
-    <b>阶段一</b>（变更效果）按锁定只增不减的 DAG 做精确策略迭代；<b>阶段二</b>（变更数值）按新规则求解：
-    <b>同一件装备上的数值互不相同</b>，且每次洗数值都可以「保留当前」或「应用更改」——保留不花钱、
-    不满意的结果直接丢弃。因此当前 3 个数值始终占着数值池，未锁定槽位只能从剩下 12 个阶数中不放回抽取；
-    状态取「3 个当前阶数」，达标只会增加、模型只在出现新达标时应用更改，按 |S| 从大到小一次逆推即得精确期望。
-    <b>留着低阶（高概率）数值会抬高其余槽位出高阶的概率</b>，这条收益已计入最优解。<br>
     <b>关于锁定成本</b>：锁定消耗按「当前锁定数 → 目标锁定数」的差量收取，先免费解锁再按顺序付费（与游戏内解锁免费一致）。
     若你认为游戏的实际收费口径不同，可在「高级参数」中修改。
   </div>

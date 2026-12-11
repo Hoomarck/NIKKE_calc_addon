@@ -11,6 +11,7 @@ export const RUNTIME_FILES = Object.freeze([
   "background.js",
   "theme.js",
   "engine.js",
+  "four-worker.js",
   "t2s.js",
   "blablalink-api.js",
   "sidebar.html",
