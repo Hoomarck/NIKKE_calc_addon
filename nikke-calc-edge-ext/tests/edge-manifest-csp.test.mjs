@@ -223,3 +223,19 @@ test("CSS stylesheets have balanced comments and valid :root light-theme tokens"
     assert.ok(stripped.startsWith(":root{"), `${cssName} must start with :root{ after leading comments (light theme tokens)`);
   }
 });
+
+test("default_locale is zh_CN and all __MSG_*__ placeholders resolve in _locales/zh_CN/messages.json", () => {
+  const manifestRaw = fs.readFileSync(path.join(EXT_ROOT, "manifest.json"), "utf8");
+  const manifest = JSON.parse(manifestRaw);
+  assert.equal(manifest.default_locale, "zh_CN");
+  const localeRel = `_locales/${manifest.default_locale}/messages.json`;
+  assert.ok(RUNTIME_FILES.includes(localeRel), `${localeRel} must be included in RUNTIME_FILES`);
+  const messages = JSON.parse(fs.readFileSync(path.join(EXT_ROOT, localeRel), "utf8"));
+  const keys = [...manifestRaw.matchAll(/__MSG_([A-Za-z0-9_]+)__/g)].map((m) => m[1]);
+  assert.ok(keys.length >= 3, "manifest.json should reference __MSG_*__ keys");
+  for (const key of keys) {
+    assert.equal(typeof messages[key]?.message, "string", `Missing locale message for ${key}`);
+    assert.ok(messages[key].message.trim().length > 0, `Empty locale message for ${key}`);
+  }
+  assert.ok(messages.extDescription.message.length <= 132, "localized description must fit Edge store limit");
+});

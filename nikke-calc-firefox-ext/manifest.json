@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "NIKKE 装备洗词条期望计算器",
-  "short_name": "NIKKE洗词条",
-  "version": "1.2.1",
-  "description": "适配 Firefox 的 NIKKE 企业装洗词条精确 MDP 期望计算器，支持通过 Blablalink Cookie 同步角色装备与四装备词条汇总导入。",
+  "default_locale": "zh_CN",
+  "name": "__MSG_extName__",
+  "short_name": "__MSG_extShortName__",
+  "version": "1.2.2",
+  "description": "__MSG_extDescription__",
   "browser_specific_settings": {
     "gecko": {
       "id": "nikke-equip-calc@nikkelines.local",
@@ -23,7 +24,7 @@
     "128": "icons/icon-128.png"
   },
   "action": {
-    "default_title": "NIKKE 洗词条期望计算器",
+    "default_title": "__MSG_actionTitle__",
     "default_popup": "sidebar.html?mode=popup",
     "default_icon": {
       "16": "icons/icon-16.png",
@@ -33,7 +34,7 @@
     }
   },
   "sidebar_action": {
-    "default_title": "NIKKE 洗词条期望计算器",
+    "default_title": "__MSG_actionTitle__",
     "default_panel": "sidebar.html?mode=sidebar",
     "default_icon": {
       "16": "icons/icon-16.png",

@@ -9,6 +9,7 @@ import zlib from "node:zlib";
 
 export const RUNTIME_FILES = Object.freeze([
   "manifest.json",
+  "_locales/zh_CN/messages.json",
   "extension-api.js",
   "background.js",
   "theme.js",
