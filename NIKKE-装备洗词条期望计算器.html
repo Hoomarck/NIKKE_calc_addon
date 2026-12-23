@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>NIKKE 装备洗词条期望计算器 · T10 企业装改造</title>
+<title>NIKKE 装备洗词条期望计算器 · T10 装备洗练</title>
 <style>
 /* =====================================================================
    TDesign 设计规范 · 装备洗词条期望计算器
@@ -1265,7 +1265,7 @@ tr.br-extra.off{display:none}
           </svg>
         </div>
         <h1>NIKKE 装备洗词条期望计算器
-          <span class="thin">企业装词条洗练</span>
+          <span class="thin">T10 装备洗词条</span>
         </h1>
       </div>
       <div class="top-badge">
@@ -1303,7 +1303,7 @@ tr.br-extra.off{display:none}
       <!-- 第 1 行：顶部双栏并列 -->
       <div class="row-2col">
       <div class="card">
-        <div class="card-h"><div class="num">1</div><h2>初始状态（当前装备）</h2><span class="sub">预锁定 / 已有词条</span></div>
+        <div class="card-h"><div class="num">1</div><h2>初始状态（当前装备）</h2><span class="sub">当前词条与锁定状态</span></div>
         <div class="card-b" id="slotArea"></div>
       </div>
 
@@ -1312,7 +1312,7 @@ tr.br-extra.off{display:none}
         <div class="card-b preset-b">
           <div class="presets" id="presetArea"></div>
           <div class="preset-note">
-            <span class="k">三选一：</span><span class="v">暴击/爆伤/弹容</span>
+            <span class="k">三选一：</span><span class="v">暴击 / 爆伤 / 弹容</span>
             <span class="d">预设里的「三选一」指这三个词条，命中任意一项即可</span>
           </div>
         </div>
@@ -1346,7 +1346,7 @@ tr.br-extra.off{display:none}
               </select>
             </div>
             <div class="field">
-              <label class="lbl">阶段一只锁「已达到」的目标词条 <span class="hint">（0 = 低阶也锁）</span></label>
+              <label class="lbl">洗种类时锁词条的阶数门槛 <span class="hint">（默认出目标词条就锁）</span></label>
               <select id="manMinBand"></select>
             </div>
             </div><!-- /manual-fields -->
@@ -1358,7 +1358,7 @@ tr.br-extra.off{display:none}
       <div class="card">
         <div class="card-h"><div class="num">★</div><h2>计算结果</h2><span class="sub" id="resultSub">—</span></div>
         <div class="card-b" id="resultArea">
-          <div class="empty"><div class="big">◈</div>点击「开始计算」以求解最优策略</div>
+          <div class="empty"><div class="big">◈</div>在上方设置当前装备与目标词条，这里会自动计算结果</div>
         </div>
       </div>
 
@@ -1393,7 +1393,7 @@ tr.br-extra.off{display:none}
             <div id="f4ItemArea"></div>
             <div class="row" style="margin-top:10px">
               <button class="btn ghost sm" id="f4ClearAll">全部清空</button>
-              <span class="hint">预锁定开关会如实带入引擎：已锁定的槽位不会被「变更效果」重掷。</span>
+              <span class="hint">勾选「锁定」表示装备目前已经锁住该槽，「变更效果」洗种类时不会动它。</span>
             </div>
           </div>
         </div>
@@ -1409,13 +1409,13 @@ tr.br-extra.off{display:none}
 
             <!-- 底栏操作区：2 档搜索深度（快速 / 极限） + 开始计算 / 进度条 / 中止 -->
             <div class="f4-opbar" id="f4OpBar">
-              <span class="lbl">搜索深度</span>
-              <div class="f4-effort" role="group" aria-label="搜索深度档位">
-                <button type="button" data-f4-effort="fast" aria-pressed="true" title="约 5 秒内给出结果（默认档位）">快速</button>
-                <button type="button" data-f4-effort="extreme" aria-pressed="false" title="无时长限制，持续寻优直到穷举完成或手动中止 · 全局最优">极限（无时长限制 · 全局最优）</button>
+              <span class="lbl">计算模式</span>
+              <div class="f4-effort" role="group" aria-label="计算模式">
+                <button type="button" data-f4-effort="fast" aria-pressed="true" title="约 5 秒内给出结果，目标较多时为近似方案">快速</button>
+                <button type="button" data-f4-effort="extreme" aria-pressed="false" title="不限时长，算到四件全局最省石头为止，随时可点中止">极限（不限时 · 精确最优）</button>
               </div>
               <div class="right">
-                <span class="hint" id="f4WorkerState">—</span>
+                <span class="hint" id="f4WorkerState"></span>
                 <button class="btn primary" id="f4Start">开始计算</button>
               </div>
             </div>
@@ -1423,13 +1423,13 @@ tr.br-extra.off{display:none}
             <!-- 参数已更新提示（不打断当前查看的结果） -->
             <div class="f4-dirty" id="f4Dirty" hidden>
               <span class="ic">↻</span>
-              <span id="f4DirtyText">参数已更新，点击「开始计算」</span>
+              <span id="f4DirtyText">设置已改动，点「开始计算」更新结果</span>
             </div>
 
             <!-- 进度条 + 中止按钮（计算进行中显示） -->
             <div class="f4-progress" id="f4Progress" hidden>
               <div class="top">
-                <span class="ttl"><span class="spin"></span> 正在寻优…</span>
+                <span class="ttl"><span class="spin"></span> 正在计算最优方案…</span>
                 <span class="phase" id="f4ProgPhase">准备中</span>
                 <div class="right">
                   <button class="btn danger sm" id="f4Abort">中止</button>
@@ -1439,9 +1439,9 @@ tr.br-extra.off{display:none}
               <div class="stats">
                 <span>已用时 <b id="f4ProgElapsed">0.0</b> s</span>
                 <span id="f4ProgRemainWrap">剩余 <b id="f4ProgRemain">—</b></span>
-                <span>已搜索方案 <b id="f4ProgSearched">0</b> / <b id="f4ProgTotal">—</b></span>
-                <span>单件求解 <b id="f4ProgSolves">0</b> 次</span>
-                <span class="best">当前最优 <b id="f4ProgBest">—</b> 颗</span>
+                <span>已比对分配 <b id="f4ProgSearched">0</b> / <b id="f4ProgTotal">—</b></span>
+                <span>已测算单件 <b id="f4ProgSolves">0</b> 次</span>
+                <span class="best">当前最省 <b id="f4ProgBest">—</b> 颗</span>
               </div>
             </div>
           </div>
@@ -1453,14 +1453,14 @@ tr.br-extra.off{display:none}
         <div class="card-h f4-result-head">
           <div class="num">★</div><h2>四件总值规划结果</h2>
           <div class="f4-viewswitch" id="f4ViewSwitch" role="group" aria-label="计算方式">
-            <button type="button" data-f4-view="dynamic" aria-pressed="true" title="四件一起规划：按第 1 件实际洗出的结果动态调整后面几件的门槛">全局计算</button>
-            <button type="button" data-f4-view="static" aria-pressed="false" title="每件独立给定目标阶数，作为对照基线">单件逐个计算</button>
+            <button type="button" data-f4-view="dynamic" aria-pressed="true" title="四件一起规划：先洗第 1 件，再按实际洗出的阶数动态调整后面几件的目标">全局计算</button>
+            <button type="button" data-f4-view="static" aria-pressed="false" title="四件各自固定保底阶数，互不联动">单件逐个计算</button>
           </div>
           <span class="sub" id="f4ResultSub">—</span>
         </div>
         <div class="card-b">
           <div id="f4ResultArea">
-            <div class="empty"><div class="big">◈</div>在上方填好四件初始状态与目标词条后，点击「开始计算」求解最优分配方案</div>
+            <div class="empty"><div class="big">◈</div>在上方填好四件装备与目标词条后，点「开始计算」生成最省石头的分配方案</div>
           </div>
         </div>
       </div>
@@ -1500,18 +1500,10 @@ tr.br-extra.off{display:none}
         </div>
         <div class="row" style="margin-top:12px">
           <button class="btn ghost sm" id="resetParams">恢复默认参数</button>
-          <button class="btn ghost sm" id="exportCfg">复制配置 JSON</button>
+          <button class="btn ghost sm" id="exportCfg">复制当前参数</button>
         </div>
       </div>
     </div>
-  </div>
-
-  <div class="foot">
-    <b>模型说明</b>：本工具使用<b>精确马尔可夫决策过程（MDP）</b>求解，不是蒙特卡洛近似。
-    状态为（已锁定槽位集合, 各槽位词条标签），标签携带「阶数档位」，因此「低阶暂存词条」与「已达标词条」被自然区分；
-    转移概率由「槽位出现概率 × 不放回加权的词条种类联合分布 × 阶数分布」解析枚举得到，词条种类互斥导致的动态分母也已完整建模。<br>
-    <b>关于锁定成本</b>：锁定消耗按「当前锁定数 → 目标锁定数」的差量收取，先免费解锁再按顺序付费（与游戏内解锁免费一致）。
-    若你认为游戏的实际收费口径不同，可在「高级参数」中修改。
   </div>
 </div>
 
@@ -1580,9 +1572,9 @@ tr.br-extra.off{display:none}
       values: [4.77, 5.47, 6.18, 6.88, 7.59, 8.29, 8.99, 9.70, 10.40, 11.11, 11.81, 12.51, 13.22, 13.92, 14.63] },
     { id: 'spd', name: '蓄力速度', abbr: '速', weight: 12,
       values: [1.98, 2.28, 2.57, 2.86, 3.16, 3.45, 3.75, 4.04, 4.33, 4.63, 4.92, 5.22, 5.51, 5.80, 6.09] },
-    { id: 'cdmg', name: '暴击伤害', abbr: '伤', weight: 12,
+    { id: 'cdmg', name: '暴击伤害', abbr: '伤', weight: 10,
       values: [6.64, 7.62, 8.60, 9.58, 10.56, 11.54, 12.52, 13.50, 14.48, 15.46, 16.44, 17.42, 18.40, 19.38, 20.36] },
-    { id: 'crit', name: '暴击率', abbr: '率', weight: 10,
+    { id: 'crit', name: '暴击率', abbr: '率', weight: 12,
       values: [2.30, 2.64, 2.98, 3.32, 3.66, 4.00, 4.34, 4.68, 5.02, 5.34, 5.70, 6.04, 6.38, 6.72, 7.07] },
     { id: 'def', name: '防御力', abbr: '防', weight: 10,
       values: [4.77, 5.47, 6.18, 6.88, 7.59, 8.29, 8.99, 9.70, 10.40, 11.11, 11.81, 12.51, 13.22, 13.92, 14.63] }
@@ -2091,12 +2083,12 @@ tr.br-extra.off{display:none}
 
   /* 单件成本表（四件规划用）：跨调用复用的默认内存池；传 opts.sharedCache 时改用调用方的 */
   var ITEM_MEMO = { map: {}, count: 0 };
-  var ITEM_MEMO_MAX = 4000;
-  /* 四件规划「3+ 目标极限档分支定界」的单件门槛组合表（键含 cfg 签名 / 初始态签名 /
-     目标种类 / 目标列表）：同参数下重复计算直接复用，省掉 15^3 次单件求解。
+  var ITEM_MEMO_MAX = 24000;
+  /* 四件规划「极限档分支定界」的单件门槛组合表（键含 cfg 签名 / 初始态签名 /
+     目标种类 / 数值签名）：同参数下重复计算直接复用，省掉 15^3 次单件求解。
      按选项条数计上限，超限整体清空（与 ITEM_MEMO 同策略）。 */
   var BNB_OPT_MEMO = { map: {}, count: 0 };
-  var BNB_OPT_MEMO_MAX = 16000;
+  var BNB_OPT_MEMO_MAX = 120000;
 
   function clearEngineCaches() {
     P2_SHARED.map = {};
@@ -3476,7 +3468,7 @@ tr.br-extra.off{display:none}
      extreme 不设时间与求解次数上限（Infinity），只保留 maxAssignments 作为枚举内存护栏。 */
   var FOUR_EFFORT_PRESETS = {
     fast: { timeBudgetMs: 5000, maxItemSolves: 6000, maxAssignmentEvals: 3000, maxAssignments: 3000 },
-    extreme: { timeBudgetMs: Infinity, maxItemSolves: Infinity, maxAssignmentEvals: Infinity, maxAssignments: 20000 }
+    extreme: { timeBudgetMs: Infinity, maxItemSolves: Infinity, maxAssignmentEvals: Infinity, maxAssignments: 50000 }
   };
   /* 旧档位名 → 新档位的兼容映射（'standard' / 'deep' 一律按 fast 处理） */
   var FOUR_EFFORT_LEGACY = { standard: 'fast', deep: 'fast' };
@@ -4618,6 +4610,7 @@ tr.br-extra.off{display:none}
       for (var q = 0; q < arr.length; q++) out.push((arr[q] < 10 ? '0' : '') + arr[q]);
       return out.join(',');
     }
+    var assignmentsTruncated = false;
     function enumerateAssignments() {
       var choices = [];
       var q2, msk;
@@ -4631,7 +4624,7 @@ tr.br-extra.off{display:none}
       var masks = [];
       var keys = [[], [], [], []];
       (function rec(ti2) {
-        if (outA.length >= maxAssignments) return;
+        if (assignmentsTruncated) return;
         if (ti2 === nT) {
           for (var gi = 0; gi < groupItems.length; gi++) {
             var its = groupItems[gi];
@@ -4639,6 +4632,7 @@ tr.br-extra.off{display:none}
               if (keyStr(keys[its[q3 - 1]]) < keyStr(keys[its[q3]])) return;
             }
           }
+          if (outA.length >= maxAssignments) { assignmentsTruncated = true; return; }
           var per = [[], [], [], []];
           for (var t2 = 0; t2 < nT; t2++) {
             for (var s2 = 0; s2 < 4; s2++) if (masks[t2] & (1 << s2)) per[s2].push(t2);
@@ -4657,7 +4651,7 @@ tr.br-extra.off{display:none}
           rec(ti2 + 1);
           for (s3 = 0; s3 < 4; s3++) if (msk2 & (1 << s3)) { loads[s3]--; keys[s3].pop(); }
           masks.pop();
-          if (outA.length >= maxAssignments) return;
+          if (assignmentsTruncated) return;
         }
       })(0);
       return outA;
@@ -4727,12 +4721,12 @@ tr.br-extra.off{display:none}
       var Q = norms[tStar].targetBp;
       if (m === 0 || !(Q > 0)) return null;
 
-      /* 洗练顺序：同初始态部位对称剪枝（全空起步时只剩 1 种） */
+      /* 洗练顺序：同初始态且同目标子集的部位做对称剪枝（全空且同目标时只剩 1 种） */
       var orders = [], seenOrder = {};
       (function perm(rest, cur) {
         if (!rest.length) {
           var sig = [];
-          for (var q2 = 0; q2 < cur.length; q2++) sig.push(itemSig[cur[q2]]);
+          for (var q2 = 0; q2 < cur.length; q2++) sig.push(itemSig[cur[q2]] + '#' + per[cur[q2]].join(','));
           var key = sig.join('|');
           if (seenOrder[key]) return;
           seenOrder[key] = 1;
@@ -4851,8 +4845,8 @@ tr.br-extra.off{display:none}
      * 全程细粒度回报 onProgress 并轮询 shouldStop()；触到状态/工作量护栏或用户中止
      * 时返回 null，由调用方优雅回退到已算出的静态最优可行方案。
      * ------------------------------------------------------------------- */
-    var DYN2_STATE_MAX = 400000;      /* 二维状态表内存护栏 */
-    var DYN2_WORK_MAX = 6e8;          /* 支撑点展开次数护栏 */
+    var DYN2_STATE_MAX = unlimited ? Infinity : 400000; /* 有限预算下的二维状态表护栏；极限档放开并由 shouldStop() 控制 */
+    var DYN2_WORK_MAX = unlimited ? Infinity : 6e8;     /* 有限预算下的支撑点展开护栏；极限档放开并由 shouldStop() 控制 */
     /* 本次分配是否因「状态表 / 支撑点展开次数 / 预算」护栏被截断：
        截断意味着该分配的二维 DP 不是完整精确解，调用方不能据此宣称精确收敛。 */
     var dyn2AbortFlag = false;
@@ -4867,12 +4861,17 @@ tr.br-extra.off{display:none}
       var Q1 = norms[t1].targetBp, Q2 = norms[t2].targetBp;
       if (m === 0 || !(Q1 > 0) || !(Q2 > 0)) return null;
 
-      /* 洗练顺序：同初始态部位对称剪枝（全空起步时只剩 1 种） */
+      var topTier2 = usableTiers.length ? usableTiers[usableTiers.length - 1] : TIER_MAX;
+      var v1Arr = new Int32Array(TIER_MAX + 1), v2Arr = new Int32Array(TIER_MAX + 1);
+      for (var vt2 = 1; vt2 <= TIER_MAX; vt2++) { v1Arr[vt2] = vOf(t1, vt2); v2Arr[vt2] = vOf(t2, vt2); }
+      var maxV1 = v1Arr[topTier2], maxV2 = v2Arr[topTier2];
+
+      /* 洗练顺序：同初始态且同目标子集的部位做对称剪枝（全空且同目标时只剩 1 种） */
       var orders = [], seenOrder = {};
       (function perm(rest, cur) {
         if (!rest.length) {
           var sig = [];
-          for (var q2 = 0; q2 < cur.length; q2++) sig.push(itemSig[cur[q2]]);
+          for (var q2 = 0; q2 < cur.length; q2++) sig.push(itemSig[cur[q2]] + '#' + per2[cur[q2]].join(','));
           var key = sig.join('|');
           if (seenOrder[key]) return;
           seenOrder[key] = 1;
@@ -4897,7 +4896,7 @@ tr.br-extra.off{display:none}
         for (var co = 0; co < 5; co++) fixedOtherVec[co] += ro.vec[co];
       }
 
-      /* 单件双词条数据（记忆化）：{cost, vec, distArr:[{k1,k2,p}], ...} */
+      /* 单件双词条数据（记忆化）：{cost, vec, distArr:[{k1,k2,p}], _minV1, _minV2, ...} */
       var itemCache = {}, itemCount = 0;
       function itemData(itemIdx, tau1, tau2) {
         var list = per2[itemIdx];
@@ -4915,7 +4914,19 @@ tr.br-extra.off{display:none}
         var out = null;
         if (tiersFeasible(cfg, ths)) {
           var r = evalItemWithJointDist2(cfg, starts[itemIdx], reqs, norms[t1].typeIdx, norms[t2].typeIdx);
-          if (r && r.ok) out = r;
+          if (r && r.ok) {
+            var mv1 = Infinity, mv2 = Infinity;
+            for (var dmi = 0; dmi < r.distArr.length; dmi++) {
+              var dp0 = r.distArr[dmi];
+              var dv1 = dp0.k1 > 0 ? vOf(t1, dp0.k1) : 0;
+              var dv2 = dp0.k2 > 0 ? vOf(t2, dp0.k2) : 0;
+              if (dv1 < mv1) mv1 = dv1;
+              if (dv2 < mv2) mv2 = dv2;
+            }
+            r._minV1 = isFinite(mv1) ? mv1 : 0;
+            r._minV2 = isFinite(mv2) ? mv2 : 0;
+            out = r;
+          }
         }
         itemCache[key] = out;
         itemCount++;
@@ -4928,9 +4939,57 @@ tr.br-extra.off{display:none}
         var EMPTY = { cost: 0, vec: [0, 0, 0, 0, 0], tau1: 1, tau2: 1 };
         var keyMul = Q2 + 1;
         function vkey(i2, R1, R2) { return (i2 * (Q1 + 1) + R1) * keyMul + R2; }
+        /* 后缀最大可达基点 + 每阶段覆盖标记（用于 O(1) 无损不可达剪枝） */
+        var cov1 = new Array(m), cov2 = new Array(m);
+        var sufMax1 = new Array(m + 1), sufMax2 = new Array(m + 1);
+        sufMax1[m] = 0; sufMax2[m] = 0;
+        for (var si = m - 1; si >= 0; si--) {
+          cov1[si] = per2[ord[si]].indexOf(t1) >= 0;
+          cov2[si] = per2[ord[si]].indexOf(t2) >= 0;
+          sufMax1[si] = sufMax1[si + 1] + (cov1[si] ? maxV1 : 0);
+          sufMax2[si] = sufMax2[si + 1] + (cov2[si] ? maxV2 : 0);
+        }
+        /* 末件 O(1) 查表：minTier + 256 格结果缓存，避免热路径重复字符串拼接与对象分配 */
+        var lastMt1 = new Int32Array(maxV1 + 2), lastMt2 = new Int32Array(maxV2 + 2);
+        for (var lm1 = 0; lm1 <= maxV1; lm1++) lastMt1[lm1] = lm1 <= 0 ? 1 : minTierFor(t1, lm1);
+        for (var lm2 = 0; lm2 <= maxV2; lm2++) lastMt2[lm2] = lm2 <= 0 ? 1 : minTierFor(t2, lm2);
+        var lastCache = new Array(256);
+        var stageCache = new Array(m);
+        for (var sc0 = 0; sc0 < m; sc0++) stageCache[sc0] = new Array(256);
+        function stageItemData(sIdx, ta1, ta2) {
+          var slot = (ta1 << 4) | ta2;
+          var cached = stageCache[sIdx][slot];
+          if (cached !== undefined) return cached;
+          var dRes = itemData(ord[sIdx], ta1, ta2);
+          stageCache[sIdx][slot] = dRes;
+          return dRes;
+        }
+        function lastFast(R1, R2) {
+          var lIdx = m - 1;
+          if ((R1 > 0 && !cov1[lIdx]) || (R2 > 0 && !cov2[lIdx])) return null;
+          var lf1 = (R1 <= 0) ? 1 : lastMt1[R1];
+          var lf2 = (R2 <= 0) ? 1 : lastMt2[R2];
+          var lcKey = (lf1 << 4) | lf2;
+          var lcHit = lastCache[lcKey];
+          if (lcHit !== undefined) return lcHit;
+          var ldf = stageItemData(lIdx, lf1, lf2);
+          var lcVal = ldf ? { cost: ldf.cost, vec: ldf.vec.slice(), tau1: lf1, tau2: lf2, dist: ldf.distArr } : null;
+          lastCache[lcKey] = lcVal;
+          return lcVal;
+        }
 
         function V2(i2, R1, R2) {
           if (st.aborted) return null;
+          if (i2 >= m) return (R1 <= 0 && R2 <= 0) ? EMPTY : null;
+          /* 无损不可达剪枝：剩余件全取最高阶也凑不够缺口 → 必定无解，直接返回 */
+          if (R1 > sufMax1[i2] || R2 > sufMax2[i2]) return null;
+
+          /* 末件 O(1) 快路径：门槛本身的保底值就覆盖缺口 → 必定达标。
+             非调试模式下（且 i2 > 0）直接走 256 格结果表，不把数万基点对写进 memo。 */
+          if (i2 === m - 1 && i2 > 0 && !opts.debug) {
+            return lastFast(R1, R2);
+          }
+
           var kk = vkey(i2, R1, R2);
           var hit = st.memo.get(kk);
           if (hit !== undefined) return hit;
@@ -4945,16 +5004,11 @@ tr.br-extra.off{display:none}
             if (budgetOut()) { dyn2AbortFlag = true; st.aborted = true; return null; }
           }
 
-          if (i2 >= m) {
-            var fin = (R1 <= 0 && R2 <= 0) ? EMPTY : null;
-            st.memo.set(kk, fin); st.count++;
-            return fin;
-          }
           if (R1 <= 0 && R2 <= 0) {
             /* 数值目标已满足，剩余件仍需「带住词条」：按门槛 1 的最省成本累加 */
             var acc0 = { cost: 0, vec: [0, 0, 0, 0, 0], tau1: 1, tau2: 1 };
             for (var j = i2; j < m; j++) {
-              var dj0 = itemData(ord[j], 1, 1);
+              var dj0 = stageItemData(j, 1, 1);
               if (!dj0) { st.memo.set(kk, null); st.count++; return null; }
               acc0.cost += dj0.cost;
               for (var c0 = 0; c0 < 5; c0++) acc0.vec[c0] += dj0.vec[c0];
@@ -4963,43 +5017,39 @@ tr.br-extra.off{display:none}
             return acc0;
           }
 
-          var item = ord[i2];
-
-          /* 末件 O(1) 快路径：门槛本身的保底值就覆盖缺口 → 必定达标 */
+          /* 末件 O(1) 快路径（仅 m===1 或 debug 导出策略表时走此分支并记入 memo） */
           if (i2 === m - 1) {
-            var fastOut = null;
-            var cover1 = per2[item].indexOf(t1) >= 0, cover2 = per2[item].indexOf(t2) >= 0;
-            if (!(R1 > 0 && !cover1) && !(R2 > 0 && !cover2)) {
-              var f1 = (R1 <= 0) ? 1 : minTierFor(t1, R1);
-              var f2 = (R2 <= 0) ? 1 : minTierFor(t2, R2);
-              if ((R1 <= 0 || vOf(t1, f1) >= R1) && (R2 <= 0 || vOf(t2, f2) >= R2)) {
-                var df = itemData(item, f1, f2);
-                if (df) fastOut = { cost: df.cost, vec: df.vec.slice(), tau1: f1, tau2: f2, dist: df.distArr };
-              }
-            }
+            var fastOut = lastFast(R1, R2);
             st.memo.set(kk, fastOut); st.count++;
             return fastOut;
           }
 
           var bestLocal = null;
-          var list1 = (R1 <= 0) ? [1] : usableTiers;
-          var list2 = (R2 <= 0) ? [1] : usableTiers;
+          /* 未覆盖某维或该维缺口已清零时，该维门槛固定为 1（避免 15 倍冗余枚举） */
+          var list1 = (!cov1[i2] || R1 <= 0) ? [1] : usableTiers;
+          var list2 = (!cov2[i2] || R2 <= 0) ? [1] : usableTiers;
+          var nextMax1 = sufMax1[i2 + 1], nextMax2 = sufMax2[i2 + 1];
           for (var i1 = 0; i1 < list1.length && !st.aborted; i1++) {
             var ta1 = list1[i1];
             for (var i2b = 0; i2b < list2.length; i2b++) {
               var ta2 = list2[i2b];
-              var d = itemData(item, ta1, ta2);
+              var d = stageItemData(i2, ta1, ta2);
               if (!d) continue;
+              /* 无损可行性预检：若该门槛下最低终止点已导致后续无解，则整条分布必然不可行 */
+              if (R1 - d._minV1 > nextMax1 || R2 - d._minV2 > nextMax2) continue;
               var acc = { cost: d.cost, vec: d.vec.slice(), tau1: ta1, tau2: ta2, dist: d.distArr };
               var ok = true;
               for (var di = 0; di < d.distArr.length; di++) {
                 var pt = d.distArr[di];
-                var u1 = pt.k1 > 0 ? vOf(t1, pt.k1) : 0;
-                var u2 = pt.k2 > 0 ? vOf(t2, pt.k2) : 0;
-                var n1 = R1 - u1; if (n1 < 0) n1 = 0;
-                var n2 = R2 - u2; if (n2 < 0) n2 = 0;
+                var n1 = R1 - v1Arr[pt.k1]; if (n1 < 0) n1 = 0;
+                var n2 = R2 - v2Arr[pt.k2]; if (n2 < 0) n2 = 0;
                 var sub = V2(i2 + 1, n1, n2);
                 st.work++;
+                if ((st.work & 0xffff) === 0) {
+                  dyn2States = st.count; dyn2Stage = i2; dyn2Stages = m;
+                  emitProgress('dynamic');
+                  if (budgetOut()) { dyn2AbortFlag = true; st.aborted = true; ok = false; break; }
+                }
                 if (!sub) { ok = false; break; }
                 acc.cost += pt.p * sub.cost;
                 for (var c2 = 0; c2 < 5; c2++) acc.vec[c2] += pt.p * sub.vec[c2];
@@ -5053,8 +5103,8 @@ tr.br-extra.off{display:none}
     var dynSearched = 0, dynTruncated = false;
     var dyn2Searched = 0, dyn2Truncated = false;
     var wantDynamic1 = (activeTotal.length === 1) && (opts.mode !== 'static');
-    /* 双词条跨件动态联动 DP 只在「极限」档尝试；fast / standard / deep 回退静态以保证响应速度 */
-    var wantDynamic2 = (activeTotal.length === 2) && (opts.mode !== 'static') && (effortName === 'extreme');
+    /* 双词条跨件动态联动 DP 只在「极限」（不限时）档启用；fast 档回退静态以保证响应速度 */
+    var wantDynamic2 = (activeTotal.length === 2) && (opts.mode !== 'static') && (unlimited || effortName === 'extreme');
     var wantDynamic = wantDynamic1;
     var dyn2States = 0, dyn2Stage = 0, dyn2Stages = 0;
     var dynBest = null, dynBestAssign = null;
@@ -5128,10 +5178,17 @@ tr.br-extra.off{display:none}
      * 单件成本表按「初始态签名 + 目标列表」缓存，同初始态的件直接复用。
      * ------------------------------------------------------------------- */
     var bnbDone = false, bnbTruncated = false, bnbSearched = 0, bnbNodes = 0;
-    if (activeTotal.length >= 3 && unlimited && opts.mode !== 'static') {
+    /* 极限档（unlimited）精确分支定界适用范围：
+       · 3+ 个带数值目标（无论全局计算还是单件逐个计算）；
+       · 2 个带数值目标且指定 mode='static'（单件逐个计算）：此时不跑二维动态联动 DP，
+         用精确分支定界即可求出静态分件定档的全局最优解，不再停留在启发式近似。 */
+    var wantBnb = unlimited && (activeTotal.length >= 3 || (activeTotal.length === 2 && opts.mode === 'static'));
+    if (wantBnb) {
       var BNB_C_GRID = [0, 0.02, 0.05, 0.1, 0.2, 0.35, 0.5, 0.7, 0.9, 1.2];
-      var BNB_SOLVE_MAX = 20000;        /* 单件成本表求解次数护栏（防御异常输入） */
-      var BNB_NODE_MAX = 3e7;           /* 分支定界节点护栏（防御异常输入） */
+      /* 极限档（unlimited）不设人为的求解次数或节点硬上限，避免 4 件各异或 4+ 目标时
+         静默截断回退近似；中止完全由 shouldStop() / 显式预算 budgetOut() 控制。 */
+      var BNB_SOLVE_MAX = unlimited ? Infinity : 20000;
+      var BNB_NODE_MAX = unlimited ? Infinity : 3e7;
       var bnbU = usableTiers.length;
       var bnbPow = [1, bnbU, bnbU * bnbU, bnbU * bnbU * bnbU];
       var bnbUidx = [];
@@ -5177,11 +5234,14 @@ tr.br-extra.off{display:none}
       var bnbOptCache = bnbShared ? bnbShared.bnbOptions : BNB_OPT_MEMO.map;
       var bnbOptSolves = 0;
       function bnbOptionsOf(itemIdx, list) {
-        /* 键里必须带上目标「种类」：同一个目标下标在两次调用里可能指向不同词条，
-           只按 list 索引做缓存会串味（sharedCache 跨调用复用时尤其危险）。 */
-        var bnbTypes = [];
-        for (var bnbTq = 0; bnbTq < list.length; bnbTq++) bnbTypes.push(norms[list[bnbTq]].type);
-        var bnbK2 = cfgEvalSig + '#' + itemSig[itemIdx] + '#' + bnbTypes.join(',') + '#' + list.join(',');
+        /* 键里带上目标「种类」及该种类阶数数值签名，跨调用/换数值均不串味 */
+        var bnbTypes = [], bnbValParts = [];
+        for (var bnbTq = 0; bnbTq < list.length; bnbTq++) {
+          var bnbTt = list[bnbTq];
+          bnbTypes.push(norms[bnbTt].type);
+          bnbValParts.push(bnbV[bnbTt].join(','));
+        }
+        var bnbK2 = cfgEvalSig + '#' + itemSig[itemIdx] + '#' + bnbTypes.join(',') + '#' + bnbValParts.join(';');
         if (bnbOptCache[bnbK2] !== undefined) return bnbOptCache[bnbK2];
         var bnbM2 = list.length, bnbOut = new Array(bnbPow[bnbM2]), bnbCur0 = [], bnbRow1 = rowBase();
         var bnbAb = false;
@@ -5196,7 +5256,7 @@ tr.br-extra.off{display:none}
               for (var bnbQ2 = 0; bnbQ2 < bnbM2; bnbQ2++) bnbVV.push(bnbV[list[bnbQ2]][bnbCur0[bnbQ2] - 1]);
               bnbOut[idx] = { cost: bnbR1.cost, v: bnbVV };
             }
-            if ((bnbOptSolves & 0x7f) === 0) {
+            if ((bnbOptSolves & 0x0f) === 0) {
               emitProgress('polish');
               if (budgetOut() || bnbOptSolves > BNB_SOLVE_MAX) bnbAb = true;
             }
@@ -5210,14 +5270,13 @@ tr.br-extra.off{display:none}
           }
         })(0, 0);
         if (bnbAb) return null;
-        bnbOptCache[bnbK2] = bnbOut;
-        if (bnbOptCache === BNB_OPT_MEMO.map) {
-          BNB_OPT_MEMO.count += bnbOut.length;
-          if (BNB_OPT_MEMO.count >= BNB_OPT_MEMO_MAX) {
-            BNB_OPT_MEMO.map = {};
-            BNB_OPT_MEMO.count = 0;
-          }
+        if (bnbOptCache === BNB_OPT_MEMO.map && BNB_OPT_MEMO.count + bnbOut.length >= BNB_OPT_MEMO_MAX) {
+          BNB_OPT_MEMO.map = {};
+          bnbOptCache = BNB_OPT_MEMO.map;
+          BNB_OPT_MEMO.count = 0;
         }
+        bnbOptCache[bnbK2] = bnbOut;
+        if (bnbOptCache === BNB_OPT_MEMO.map) BNB_OPT_MEMO.count += bnbOut.length;
         return bnbOut;
       }
 
@@ -5540,39 +5599,37 @@ tr.br-extra.off{display:none}
     var strategy, strategyNote, dynamicOut = null;
     if (activeTotal.length === 0) {
       strategy = 'existence';
-      strategyNote = '所有目标只要求"该词条存在"（目标总值为 0），按最省方案分配即可。';
+      strategyNote = '所有目标只要求洗出词条（目标总值为 0），按最省石头的部位分配即可。';
     } else if (activeTotal.length === 2 && wantDynamic2 && dyn2Best) {
       strategy = 'dynamic-dp';
-      strategyNote = '双词条精确跨件动态联动：先洗第 1 件，按它实际洗出的双词条阶数组合动态调整后面几件的双门槛，' +
-        '二维逆向 Bellman DP 全局最优，比"四件各自锁死目标"的静态方案更省。';
+      strategyNote = '双词条四件联动：先洗第 1 件，按实际洗出的两条阶数组合动态调整后面几件的门槛，' +
+        '比四件各自定死目标更省石头。';
+    } else if (activeTotal.length >= 2 && bnbDone) {
+      strategy = 'branch-bound';
+      strategyNote = '当前含 ' + activeTotal.length + ' 个数值目标：已完整比对全部部位分配与各件阶数组合，结果为最省石头的精确方案。';
     } else if (activeTotal.length === 2) {
       strategy = 'static-fallback';
       strategyNote = (opts.mode === 'static')
-        ? '已按 opts.mode = "static" 强制使用静态分件定档（2 个数值目标）。'
+        ? (wantBnb
+          ? '当前含 2 个数值目标（单件逐个计算）：「极限」模式已被中止或到达限制，下方为已算出方案中最省石头的一套。'
+          : '当前为「单件逐个计算」（2 个数值目标）；切到「极限」模式可算出最省石头的精确分配。')
         : (wantDynamic2
-          ? '当前含 2 个数值目标：极限档的双词条跨件动态联动 DP 未能完整收敛（已中止或触及状态护栏），已优雅回退为静态分件定档 —— 下方仍是保证达标的完整可行方案。'
-          : '当前含 2 个数值目标，为保证响应速度已回退静态分件；切换到『极限』档位可尝试双词条跨件动态联动 DP。');
-    } else if (activeTotal.length >= 3 && bnbDone) {
-      strategy = 'branch-bound';
-      strategyNote = '当前含 ' + activeTotal.length + ' 个带数值的目标：极限档已用精确分支定界遍历全部候选分配与每件的门槛组合，' +
-        '结果为全局最优（无损下界剪枝，不是启发式近似）。';
+          ? '当前含 2 个数值目标：四件联动计算被中止或到达限制，已改按单件分别定阶给出保证达标的方案。'
+          : '当前含 2 个数值目标，「快速」模式按单件分别定阶来算（保证达标）；切到「极限」模式可开启四件联动，边洗边调更省石头。');
     } else if (activeTotal.length >= 3) {
       strategy = 'static-fallback';
-      strategyNote = bnbSearched > 0
-        ? '当前含 ' + activeTotal.length + ' 个带数值的目标：极限档的精确分支定界被中止或触及护栏，' +
-          '已回退为静态分件定档 —— 下方仍是保证达标的完整可行方案。'
-        : '当前含 ' + activeTotal.length + ' 个带数值的目标：多维联合缺口的状态空间会爆炸，' +
-          '已自动回退为静态分件定档（结果保证达标，响应速度优先）。切换到『极限』档位可尝试精确分支定界。';
+      strategyNote = (bnbSearched > 0 || wantBnb)
+        ? '当前含 ' + activeTotal.length + ' 个数值目标：「极限」模式被中止或到达限制，下方为已算出方案中最省石头的一套。'
+        : '当前含 ' + activeTotal.length + ' 个数值目标，组合过多暂不支持边洗边调，已按每件单独定好保底阶数来算；切到「极限」模式可算出最省石头的精确分配。';
     } else if (wantDynamic && dynBest && dynBestAssign) {
       strategy = 'dynamic-dp';
-      strategyNote = '单词条精确跨件动态联动：先洗第 1 件，按它实际洗出的阶数动态调整后面几件的门槛，' +
-        '比"四件各自锁死目标"的静态方案更省。';
+      strategyNote = '单词条四件联动：先洗第 1 件，按实际洗出的阶数动态调整后面几件的门槛，比四件各自定死目标更省石头。';
     } else if (activeTotal.length === 1 && opts.mode === 'static') {
       strategy = 'static-exact';
-      strategyNote = '已按 opts.mode = "static" 强制使用静态分件定档（精确 DP）。';
+      strategyNote = '单件逐个计算：为每件装备分别定好保底阶数，结果为当前方式下的精确最优。';
     } else {
       strategy = 'static-exact';
-      strategyNote = '静态分件定档：每件独立给定目标阶数（精确 DP 求全局最优）。';
+      strategyNote = '单件逐个计算：为每件装备分别定好保底阶数，结果为精确最优。';
     }
 
     if (strategy === 'dynamic-dp' && activeTotal.length === 1) {
@@ -5918,8 +5975,10 @@ tr.br-extra.off{display:none}
     var dynCovered = (activeTotal.length === 2) ? dyn2Searched : dynSearched;
     var dynTruncatedAny = (activeTotal.length === 2) ? dyn2Truncated : dynTruncated;
     var dynExhaustive = !!(strategy === 'dynamic-dp' && dynamicOut && dynamicOut.exact === true &&
-      !stoppedEarly && !budgetHit && !dynTruncatedAny && dynCovered >= assignments.length);
-    var exactOut = dynExhaustive || (bestSol.exact === true);
+      !stoppedEarly && !budgetHit && !dynTruncatedAny && !assignmentsTruncated && dynCovered >= assignments.length);
+    var staticExact = !!(bestSol.exact === true && !stoppedEarly && !budgetHit && !assignmentsTruncated &&
+      (bnbDone || searched >= assignments.length));
+    var exactOut = (strategy === 'dynamic-dp') ? dynExhaustive : staticExact;
 
     /* 终态进度：中止时以 stopped 收尾，UI 可据此把进度条定格在停止时刻 */
     emitProgress(stoppedEarly ? 'stopped' : 'done', true);
@@ -5959,9 +6018,7 @@ tr.br-extra.off{display:none}
          heuristic=候选未穷举或仍是启发式近似 / converged=候选穷举且精确 */
       termination: stoppedEarly ? 'stopped'
         : (budgetHit ? 'budget'
-          : ((exactOut && (dynExhaustive || bnbDone ||
-            (bestSol.exact === true && searched >= assignments.length)))
-            ? 'converged' : 'heuristic')),
+          : (exactOut ? 'converged' : 'heuristic')),
       effort: effortName,
       timeBudgetMs: timeBudget,
       unlimited: unlimited,
@@ -6139,7 +6196,7 @@ tr.br-extra.off{display:none}
       }
       html += '<div class="slot ' + (s.locked ? 'locked' : 'empty') + '">' +
         '<div class="slot-h">' +
-          '<span class="slot-tag">SLOT ' + (i + 1) + '</span>' +
+          '<span class="slot-tag">槽 ' + (i + 1) + '</span>' +
           '<span class="slot-chance">出现率 ' + fmt(state.cfg.slotProbs[i], 0) + '%</span>' +
           '<div class="right">' +
             (hasType ? '<span class="lock-label">锁定</span>' +
@@ -6218,8 +6275,8 @@ tr.br-extra.off{display:none}
       var minT = Math.max(1, Math.min(15, r.minTier || 1));
       html += '<div class="req" data-req="' + i + '">' +
         '<div class="req-h">' +
-          '<div class="req-idx" title="目标序号，与槽位无关">目标 ' + (i + 1) + '</div>' +
-          '<span class="ttl">' + (r.cands.length > 1 ? '多选一（OR）目标' : '固定目标') + '</span>' +
+          '<div class="req-idx" title="只看是否洗出，不限出现在第几槽">目标 ' + (i + 1) + '</div>' +
+          '<span class="ttl">' + (r.cands.length > 1 ? '多选一（任中一项）' : '固定目标') + '</span>' +
           '<div class="right">' +
             (reqs.length > 1 ? '<button class="btn ghost sm" data-delreq="' + i + '">删除</button>' : '') +
           '</div>' +
@@ -6406,8 +6463,16 @@ tr.br-extra.off{display:none}
       '<div style="flex:0 0 auto;align-self:flex-end"><span style="font-size:calc(10.5px + var(--fs-bump));color:var(--txt-3)">0 = 最优先</span></div>';
 
     var mb = $('#manMinBand');
-    var opts = '<option value="0">0（低阶也锁）</option>';
-    for (var b = 1; b <= 3; b++) opts += '<option value="' + b + '"' + (b === state.manual.minBand ? ' selected' : '') + '>' + b + ' 级档位</option>';
+    var bandLabels = [
+      '出目标词条就锁（低阶也锁）',
+      '达到最低目标阶数才锁（1 档）',
+      '达到第 2 档目标阶数才锁（仅同词条多目标时有效）',
+      '达到第 3 档目标阶数才锁（仅同词条多目标时有效）'
+    ];
+    var opts = '';
+    for (var b = 0; b <= 3; b++) {
+      opts += '<option value="' + b + '"' + (b === state.manual.minBand ? ' selected' : '') + '>' + bandLabels[b] + '</option>';
+    }
     mb.innerHTML = opts;
     mb.value = String(state.manual.minBand);
     mb.addEventListener('change', function () { state.manual.minBand = +mb.value; recalc(); });
@@ -6457,8 +6522,8 @@ tr.br-extra.off{display:none}
         renderFourTargets();
         /* 参数变动只刷新校验并提示，不打断当前查看的结果 */
         f4SetDirty(true, state.four.result
-          ? '高级参数已更新，点击「开始计算」按当前设置重新求解（下方结果对应旧参数）'
-          : '高级参数已更新，点击「开始计算」');
+          ? '高级参数已改动，点「开始计算」更新结果（当前显示的还是旧设置）'
+          : '高级参数已改动，点「开始计算」');
         if (!state.four.result && !f4Running) f4Solve();
         return;
       }
@@ -6514,7 +6579,7 @@ tr.br-extra.off{display:none}
 
     state.result = res;
     state.manualResult = man && man.ok ? man : null;
-    $('#resultSub').textContent = '最优策略 · ' + res.states + ' 个状态';
+    $('#resultSub').textContent = '最优洗法 · 精确计算';
 
     renderResult(res, state.manualResult);
     $('#detailCard').style.display = '';
@@ -6570,7 +6635,7 @@ tr.br-extra.off{display:none}
       '<div class="metric">' +
         '<div class="k">锁定消耗</div>' +
         '<div class="v">' + fmt(t.lockStones, 1) + '<span class="u">颗</span></div>' +
-        '<div class="x">摊到 ' + fmt(t.totalRolls, 1) + ' 次洗练</div>' +
+        '<div class="x">锁槽时一次性扣除（2 / 3 / 4 颗）</div>' +
       '</div>' +
     '</div>';
 
@@ -6635,10 +6700,6 @@ tr.br-extra.off{display:none}
           '</tr>';
       });
       html += '</tbody></table></div>';
-      html += '<div class="mini-note">' +
-        '上表按「起手锁哪几个槽」枚举方案：<b>锁得越多，单次洗练越贵，但已有词条不会被重掷</b>，' +
-        '取舍由精确解析解给出。' +
-        '</div>';
     }
     html += '</div>';
 
@@ -6650,7 +6711,7 @@ tr.br-extra.off{display:none}
         '<b>手动策略：' + fmt(man.totals.stones, 1) + ' 颗</b>　vs　最优策略：' + fmt(t.stones, 1) + ' 颗<br>' +
         (diff > 0.01
           ? '你指定的手动策略比最优策略多花 <b style="color:var(--gold-2)">' + fmt(diff, 1) + ' 颗石头</b>（+' + fmt(pctDiff, 1) + '%）'
-          : (diff < -0.01 ? '手动策略反而更省 ' + fmt(-diff, 1) + ' 颗（可能最优策略的约束更严格）'
+          : (diff < -0.01 ? '当前手动策略少花 ' + fmt(-diff, 1) + ' 颗（两种模式锁定条件存在差异，请检查手动设置）'
             : '手动策略与最优策略一致')) +
         '</div></div>';
     }
@@ -6844,10 +6905,10 @@ tr.br-extra.off{display:none}
       '<div class="d">' + (allDone
         ? '目标已达成，<b>无需再洗数值</b>。'
         : (skipPhase1
-          ? '种类齐备，<b>直接反复点「变更数值」</b>：每次可选择「保留当前」或「应用更改」，仅在出现新达标槽位时应用并锁定。' +
+          ? '种类齐备，<b>直接反复点「变更数值」</b>：洗出未达标的新数值时选「保持当前」即可，不用锁定；只有刷出新的达标槽位时再「应用更改」并锁住。' +
             '该阶段期望共花 <b>' + fmt(res.totals.phase2Stones + res.totals.lockStones, 1) + '</b> 颗石头。'
           : (needPhase2
-            ? '种类齐备后，先解锁阶数未达标的槽位，反复点击「变更数值」；每次可「保留当前」以保留低阶数值占位，仅在出现新达标槽位时「应用更改」并锁定。' +
+            ? '种类齐备后，先解锁阶数未达标的槽位，反复点击「变更数值」；洗出未达标的新数值时选「保持当前」即可，只有刷出新的达标槽位时再「应用更改」并锁住。' +
               '洗数值本身期望消耗 <b>' + fmt(res.totals.phase2Stones, 1) + '</b> 颗石头（约 ' + fmt(res.totals.phase2Rolls, 1) + ' 次，补锁已计入总锁定消耗）。'
             : '所有目标均为 ≥1 阶（不限阶数），词条种类齐备即达成目标，<b>无需进入「变更数值」阶段</b>。'))) +
       '</div></div></div>';
@@ -6855,9 +6916,9 @@ tr.br-extra.off{display:none}
 
     // 详细表：只有"确实要洗种类"时才有意义，否则会出现与结论矛盾的锁定建议
     if (skipPhase1) {
-      html += '<div class="mini-note">阶段一被跳过，因此没有「该锁哪个词条」的表格 —— ' +
-        '你要做的只有一件事：<b>反复点「变更数值」</b>，直到三个槽位的阶数都达标。' +
-        '每次可先选「保留当前」保留低阶占位，仅在出现新达标槽位时「应用更改」并锁定，具体取舍见「数值洗练阶段」页。</div>';
+      html += '<div class="mini-note">阶段一已跳过，因此不需要「洗种类时锁哪条」的对照表 —— ' +
+        '现在只需<b>反复点「变更数值」</b>，直到三个槽位的阶数都达标。' +
+        '没洗出目标阶数就选「保持当前」，洗出新的达标槽位再「应用更改」并锁住，具体花费见「数值洗练阶段」页。</div>';
       area.innerHTML = html;
       return;
     }
@@ -6938,13 +6999,13 @@ tr.br-extra.off{display:none}
       '</div></div>' +
       '<div class="step"><div class="step-n">2</div><div class="step-c">' +
         '<div class="t">各未锁定槽位独立抽取 1–15 阶</div>' +
-        '<div class="d">每次「变更数值」会为每个未锁定槽位按阶数概率表<b>独立有放回抽取 1–15 阶</b>，' +
-        '三个槽位可以同时洗出相同阶数（含同时 15 阶）。</div>' +
+        '<div class="d">每次「变更数值」会为每个未锁定槽位按阶数概率表<b>独立抽取 1–15 阶</b>，' +
+        '三个槽位可以同时洗出相同阶数（含同时出 15 阶黑条），已锁槽位不影响其它槽位的概率。</div>' +
       '</div></div>' +
       '<div class="step"><div class="step-n">3</div><div class="step-c">' +
-        '<div class="t">只在「出现目标阶数」时才应用并锁定</div>' +
-        '<div class="d">保留当前<b>不需要付锁定费</b>；只有当新数值带来新的达标槽位时才「应用更改」，' +
-        '此时才按顺序支付锁定石头把达标槽位锁住，之后它不再参与重掷。</div>' +
+        '<div class="t">只在洗出新的达标槽位时才「应用更改」并锁定</div>' +
+        '<div class="d">选「保持当前」<b>不用付锁定费</b>；只有刷出新的达标槽位时再选「应用更改」，' +
+        '并付锁定石头把它锁住，之后这个槽位不再参与重掷。</div>' +
       '</div></div>' +
       '<div class="step"><div class="step-n">4</div><div class="step-c">' +
         '<div class="t">每次成本 = 基础消耗 + 已锁定数 × 额外消耗</div>' +
@@ -6955,7 +7016,7 @@ tr.br-extra.off{display:none}
       '</div>';
 
     if (p2 && p2.applicable && p2.rows.length) {
-      html += '<div class="panel" style="margin-bottom:14px"><h3>你的目标在「变更数值」阶段 <span class="tag">精确解析解</span></h3>' +
+      html += '<div class="panel" style="margin-bottom:14px"><h3>你的目标在「变更数值」阶段 <span class="tag">精确期望</span></h3>' +
         '<div class="mini-note" style="margin-bottom:9px">' +
         '阶段二只看「词条种类 + 阶数」，与它出现在第几槽无关。你的目标对应：' +
         p2.rows[0].qs.map(function (q) {
@@ -6977,9 +7038,8 @@ tr.br-extra.off{display:none}
           '</tr>';
       });
       html += '</tbody></table></div>' +
-        '<div class="mini-note">「已达标槽位数」指该槽位阶数已满足最低要求；表内按<b>已达标槽位恰好停在其最低达标阶数</b>估算' +
-        '（这既是新规则下最想保留的低数值状态，也让数值池的占用效果最好）。' +
-        '锁住的数值会退出抽取池，所以「先留存低数值词条」在这里会直接体现在剩余期望上。</div></div>';
+        '<div class="mini-note">表内按当前已有几条达标、还差几条达标分段计算剩余期望；' +
+        '各未锁定槽位每轮独立抽取 1–15 阶，已锁槽位的数值不影响其余槽位的出货概率。</div></div>';
     }
 
     html += buildSingleSlotTierTable(res.model);
@@ -7018,8 +7078,8 @@ tr.br-extra.off{display:none}
         '</tr>';
     }
     html += '</tbody></table></div>' +
-      '<div class="mini-note">右三列为「n 个独立槽位同时洗，直到<b>至少 1 个</b>达标」的期望次数：' +
-      'E = 1 / (1 − (1−q)^n)（单槽独立近似，未计同装备数值唯一性；完整多槽精确解析解见上方表格）。</div></div>';
+      '<div class="mini-note">右三列表示同时洗 1 / 2 / 3 个未锁定槽位时，平均洗几次能<b>至少出 1 条</b>达标数值' +
+      '（各槽独立出货，直接按实装概率计算；完整分步期望见上方表格）。</div></div>';
     return html;
   }
 
@@ -7081,8 +7141,9 @@ tr.br-extra.off{display:none}
     html += '<div class="panel" style="margin-top:14px"><h3>当前手动规则</h3>' +
       '<div class="kv"><span class="k">锁定优先级</span><span class="v">' + esc(prio) + '</span></div>' +
       '<div class="kv"><span class="k">最多同时锁定</span><span class="v">' + state.manual.maxLocks + ' 个</span></div>' +
-      '<div class="kv"><span class="k">最低锁定档位</span><span class="v">' +
-        (state.manual.minBand === 0 ? '低阶也锁' : '需达到 ' + state.manual.minBand + ' 级档位') + '</span></div>' +
+      '<div class="kv"><span class="k">锁词条阶数门槛</span><span class="v">' +
+        (state.manual.minBand === 0 ? '出目标词条就锁（低阶也锁）'
+          : (state.manual.minBand === 1 ? '达到最低目标阶数才锁（1 档）' : '达到第 ' + state.manual.minBand + ' 档目标阶数才锁')) + '</span></div>' +
       '</div>';
 
     area.innerHTML = html;
@@ -7094,7 +7155,7 @@ tr.br-extra.off{display:none}
   function renderDataTable() {
     var area = $('#pane-data');
     var html = '<div class="panel"><h3>词条数值总表 <span class="tag">1 ~ 15 阶</span></h3>' +
-      '<div class="mini-note" style="margin-bottom:9px">12 阶以上以蓝/黑底色高亮。表格第一列为出现权重，最下方为各阶出现概率。</div>' +
+      '<div class="mini-note" style="margin-bottom:9px">12–14 阶为蓝字高数值，15 阶为黑底满数值（黑条）。第一列为各词条出现权重，最底行为 1–15 阶单槽出货概率。</div>' +
       '<div class="tbl-wrap"><table class="matrix"><thead><tr><th style="text-align:left">词条 \\ 阶数</th>' +
       '<th>权重</th>';
     for (var t = 1; t <= 15; t++) html += '<th>' + t + '</th>';
@@ -7132,7 +7193,7 @@ tr.br-extra.off{display:none}
       area.innerHTML = '<div class="panel"><h3>模拟洗练测试器 <span class="tag gd">仅供娱乐 / 交叉验证</span></h3>' +
         '<div class="mini-note" style="margin-bottom:10px">' +
         '用你当前的参数和<b>最优策略</b>真实跑一遍随机洗练，观察实付石头是否贴近理论期望。' +
-        '随机模拟有波动，多跑几次取平均；<b>核心结果仍以上方精确解析解为准</b>。</div>' +
+        '随机模拟有波动，多跑几次取平均；<b>核心参考仍以上方理论期望为准</b>。</div>' +
         '<div class="row" style="margin-bottom:10px">' +
           '<select id="simRuns" style="width:auto">' +
             '<option value="1000">1,000 次</option>' +
@@ -7187,7 +7248,7 @@ tr.br-extra.off{display:none}
           lines.push('');
           var good = Math.abs(dev) < 3;
           lines.push('偏差           : <span class="' + (good ? 'ok' : 'warn') + '">' + (dev > 0 ? '+' : '') + dev.toFixed(2) + '%</span>' +
-            (good ? '  <span class="ok">✓ 与解析解吻合</span>' : '  <span class="dim">（随机波动，可多跑几次）</span>'));
+            (good ? '  <span class="ok">✓ 与理论期望吻合</span>' : '  <span class="dim">（随机波动，可多跑几次）</span>'));
           $('#simOut').innerHTML = lines.join('\n');
         }, 40);
       });
@@ -7253,7 +7314,7 @@ tr.br-extra.off{display:none}
     {
       name: '攻优 + 三选一',
       short: '攻优 + 三选一',
-      desc: '攻击 + 优；第三条接受 暴伤/暴击/弹容 任一，出现在任意槽位都算',
+      desc: '攻击力 + 优越代码；第三条接受 暴击 / 爆伤 / 弹容 任一项（任意槽位命中均算）',
       icon: '✦',
       reqs: [
         { cands: ['atk'], minTier: 1 },
@@ -7264,7 +7325,7 @@ tr.br-extra.off{display:none}
     {
       name: '攻优（≥11 阶）+ 三选一（≥7 阶）',
       short: '攻优 ≥11 + 三选一 ≥7',
-      desc: '攻/优需 ≥11 阶；暴伤/暴击/弹容 任一 ≥7 阶，出现在任意槽位都算',
+      desc: '攻击力 / 优越代码需 ≥11 阶；暴击 / 爆伤 / 弹容 任一项 ≥7 阶（任意槽位命中均算）',
       icon: '◆',
       reqs: [
         { cands: ['atk'], minTier: 11 },
@@ -7669,22 +7730,22 @@ tr.br-extra.off{display:none}
   var F4_EFFORTS = ['fast', 'extreme'];
   var F4_EFFORT_DEFAULT = 'fast';
   var F4_EFFORT_TEXT = { fast: '快速', extreme: '极限' };
-  var F4_EFFORT_HINT = { fast: '5s 内', extreme: '无时长限制 · 全局最优' };
+  var F4_EFFORT_HINT = { fast: '5 秒内', extreme: '不限时 · 精确最优' };
   var F4_PHASE_TEXT = {
     start: '准备中',
-    assignment: '评估部位分配',
-    improved: '找到更优方案',
-    polish: '精确分支定界',
-    dynamic: '跨件动态联动',
-    budget: '预算用尽',
+    assignment: '比对部位分配',
+    improved: '发现更省方案',
+    polish: '精算各件门槛',
+    dynamic: '计算边洗边调策略',
+    budget: '到达时间上限',
     stopped: '已中止',
     done: '完成'
   };
   var F4_TERMINATION_TEXT = {
-    converged: '候选分配已穷举，精确最优。',
-    budget: '搜索预算已用尽，当前给出的是已搜索范围内的最优方案，不保证全局最优。',
-    heuristic: '候选分配未穷举 / 仍为启发式近似，当前给出的是已搜索范围内的最优可行方案，不保证全局最优。',
-    stopped: '已手动中止，按当前已搜索最优结果输出。'
+    converged: '所有部位分配与阶数组合均已算完，下方为最省石头的精确方案。',
+    budget: '达到时间上限，下方为已算出方案中最省石头的一套，不一定全局最省。',
+    heuristic: '当前为近似方案，不一定最省石头。',
+    stopped: '已手动中止，按中止前算出的最省方案显示。'
   };
 
   var f4W = null;            // { w, url }
@@ -7941,10 +8002,9 @@ tr.br-extra.off{display:none}
   function f4WorkerStateText() {
     var el = $('#f4WorkerState');
     if (!el) return;
-    /* null = 尚未探测：先不表态，等真正尝试创建 Worker 之后再写，避免误报 */
     el.textContent = (f4WorkerOK === false)
-      ? '当前环境不支持 Web Worker，已降级为同步计算'
-      : (f4WorkerOK === true ? '后台 Worker 异步执行 · 主线程保持流畅' : '首次计算时探测 Worker 支持');
+      ? '不支持后台计算，已改用快速模式'
+      : (f4WorkerOK === true ? '后台计算（不卡页面）' : '');
   }
 
   /* ---------- 结果落地 ---------- */
@@ -7952,14 +8012,15 @@ tr.br-extra.off{display:none}
     var sub = $('#f4ResultSub');
     var planCard = $('#f4PlanCard');
     if (sub) {
-      var bits = [F4_EFFORT_TEXT[res.effort] ? F4_EFFORT_TEXT[res.effort] + '档' : '已搜索',
-        '已搜索 ' + res.searchedAssignments + ' 种分配', res.itemSolves + ' 次单件求解'];
-      /* 3+ 目标极限档的精确分支定界：额外给出已完整搜索的分配数与节点数 */
-      if (res.strategy === 'branch-bound' && typeof res.bnbSearched === 'number') {
-        bits.push('分支定界 ' + res.bnbSearched + ' / ' + (res.totalAssignments || res.bnbSearched) + ' 种分配');
-        if (typeof res.bnbNodes === 'number' && res.bnbNodes > 0) bits.push(res.bnbNodes + ' 个搜索节点');
-      }
-      bits.push(fmt(res.elapsedMs, 0) + ' ms', res.exact ? '精确最优' : '近似最优');
+      var elapsedTxt = (res.elapsedMs < 1000)
+        ? fmt(res.elapsedMs, 0) + ' ms'
+        : fmt(res.elapsedMs / 1000, 1) + ' 秒';
+      var bits = [
+        F4_EFFORT_TEXT[res.effort] ? F4_EFFORT_TEXT[res.effort] + '模式' : '已计算',
+        '比对 ' + res.searchedAssignments + ' 种部位分配',
+        '耗时 ' + elapsedTxt,
+        res.exact ? '精确最优' : '近似方案'
+      ];
       sub.textContent = bits.join(' · ');
     }
     renderFourResult(res);
@@ -8089,9 +8150,9 @@ tr.br-extra.off{display:none}
     if (!res || !res.ok) { f4ShowErrors((res && res.errors) || ['未知错误'], '无法求解'); return; }
     state.four.stopNote = '';
     state.four.syncNote = (effort !== used)
-      ? '当前环境不支持 Web Worker，已降级为同步计算：为避免长时间冻结页面，已强制改用「快速」档（原选「' +
-        (F4_EFFORT_TEXT[effort] || effort) + '」档）。'
-      : '当前环境不支持 Web Worker，已降级为同步计算（「快速」档，会短暂占用主线程）。';
+      ? '当前浏览器不支持后台计算，为防页面卡死已改用「快速」模式（原选「' +
+        (F4_EFFORT_TEXT[effort] || effort) + '」模式）。'
+      : '当前浏览器不支持后台计算，已改为前台直接计算（「快速」模式，算完前页面会短暂停顿）。';
     state.four.result = res;
     if (f4ParamRev === f4SolveRev) f4SetDirty(false);
     else f4SyncControls();
@@ -8105,10 +8166,10 @@ tr.br-extra.off{display:none}
     if (used !== 'extreme' && onlyExtreme) {
       var wasBnb = res.strategy === 'branch-bound';
       res.strategy = 'static-fallback';
-      res.strategyNote = '当前环境不支持 Web Worker，已降级为同步计算并强制改用「快速」档：' +
+      res.strategyNote = '当前浏览器不支持后台计算，已改用「快速」模式：' +
         (wasBnb
-          ? '3 个以上数值目标的精确分支定界仅在「极限」档启用，本次已回退为单件逐个计算（结果保证达标）。'
-          : '全局计算的双词条跨件联动仅在「极限」档启用，本次已回退为单件逐个计算（结果保证达标）。');
+          ? '多目标精确比对仅在「极限」模式启用，本次按单件分别定阶给出保证达标的方案。'
+          : '双词条四件联动仅在「极限」模式启用，本次按单件分别定阶给出保证达标的方案。');
       res.dynamic = null;
       res.exact = false;
       res.approximate = true;
@@ -8418,20 +8479,17 @@ tr.br-extra.off{display:none}
       /* 已由中止标注重复说明，这里不再追加终止原因提示 */
     } else if (term === 'converged') {
       html += '<div class="notice info"><span class="ic">✓</span><div>' +
-        (isBnb
-          ? '已用<b>精确分支定界</b>遍历全部候选分配与每件的门槛组合，结果为<b>全局最优</b>（无损下界剪枝，不是启发式近似）。'
-          : esc(F4_TERMINATION_TEXT.converged)) + '</div></div>';
+        esc(F4_TERMINATION_TEXT.converged) + '</div></div>';
     } else if (term === 'budget') {
       html += '<div class="notice warn"><span class="ic">⚠</span><div>' + esc(F4_TERMINATION_TEXT.budget) +
         (isTopEffort
-          ? '（极限档 · 不限时，已按护栏上限停止搜索）当前多目标组合采用启发式寻优，已输出已搜索范围内的最优可行方案。'
-          : '（' + (res.unlimited ? '不限时' : '时间预算 ' + fmt(res.timeBudgetMs / 1000, 0) + 's') +
-            ' / 分配上限）可减少目标条数或件数，或切换至「极限」档进行全局最优搜索。') + '</div></div>';
+          ? '（已到达预设上限）'
+          : ' 可减少目标数量，或切到「极限」模式继续精算。') + '</div></div>';
     } else if (term === 'heuristic') {
       html += '<div class="notice warn"><span class="ic">⚠</span><div>' + esc(F4_TERMINATION_TEXT.heuristic) +
         (isTopEffort
-          ? ' 当前已是「极限」档（最高档）：该多目标组合采用启发式寻优，已输出已搜索范围内的最优可行方案。'
-          : ' 可切换至「极限」档进行全局最优搜索。') + '</div></div>';
+          ? ' 已输出当前搜索范围内的最省方案。'
+          : ' 切到「极限」模式可算全局最优。') + '</div></div>';
     }
 
     /* ---- 全局计算 vs 单件逐个计算：省石对比（卡片本身保留） ---- */
@@ -8465,7 +8523,7 @@ tr.br-extra.off{display:none}
       '<div class="metric gold"><div class="k">阶段二 · 洗数值</div><div class="v">' + fmt(t.phase2Stones, 1) +
         '<span class="u">颗</span></div><div class="x">' + fmt(t.phase2Rolls, 1) + ' 次「变更数值」</div></div>' +
       '<div class="metric"><div class="k">锁定消耗</div><div class="v">' + fmt(t.lockStones, 1) +
-        '<span class="u">颗</span></div><div class="x">摊到 ' + fmt(t.totalRolls, 1) + ' 次洗练</div></div>' +
+        '<span class="u">颗</span></div><div class="x">锁槽时一次性扣除（2 / 3 / 4 颗）</div></div>' +
       '<div class="metric"><div class="k">总期望洗练次数</div><div class="v">' + fmt(t.totalRolls, 1) +
         '<span class="u">次</span></div><div class="x">阶段一 ' + fmt(t.phase1Rolls, 1) + ' + 阶段二 ' + fmt(t.phase2Rolls, 1) + '</div></div>' +
     '</div>';
@@ -8476,13 +8534,10 @@ tr.br-extra.off{display:none}
     } else if (res.strategy === 'static-fallback') {
       html += '<div class="notice info"><span class="ic">ℹ</span><div>' +
         (nTotal === 2
-          ? '当前含 <b>2 个带数值的目标词条</b>，本次未启用<b>全局计算</b>的双词条跨件联动，已回退为<b>单件逐个计算</b>' +
-            '（每件独立给定目标阶数，结果保证达标）。切换到「极限」档位后重新计算，可尝试全局计算的双词条跨件联动。'
+          ? '当前设了 <b>2 个数值目标</b>，「快速」模式按<b>单件分别定阶</b>来算（保证达标）。切到「极限」模式可开启四件联动，边洗边调更省石头。'
           : (isTopEffort
-            ? '当前含 <b>' + nTotal + ' 个带数值的目标词条</b>：极限档的精确分支定界被中止或触及护栏，已回退为<b>单件逐个计算</b>' +
-              ' —— 下方仍是保证达标的完整可行方案。'
-            : '当前含 <b>' + nTotal + ' 个带数值的目标词条</b>：多维联合缺口的状态空间会爆炸，已回退为<b>单件逐个计算</b>' +
-              '（每件独立给定目标阶数，结果保证达标）。可切换至「极限」档进行全局最优搜索（精确分支定界）。')) +
+            ? '当前设了 <b>' + nTotal + ' 个数值目标</b>：「极限」模式已中止或到达限制，下方按单件分别定阶给出已算出的最省方案（保证达标）。'
+            : '当前设了 <b>' + nTotal + ' 个数值目标</b>，组合过多暂不支持边洗边调，已改为给每件单独定好保底阶数；切到「极限」模式可算出最省石头的精确分配。')) +
         '</div></div>';
     }
 
@@ -8515,8 +8570,8 @@ tr.br-extra.off{display:none}
         '</tr>';
     });
     html += '</tbody></table></div>' +
-      '<div class="mini-note">「方案保底总值」= 各件在<b>推荐最低达标阶数</b>处的数值之和，是引擎能兑付的下限；' +
-      '玩家当前侥幸更高的阶数不会被凭空算进保底。「当前总值」为四件装备上该词条的真实合计。</div></div>';
+      '<div class="mini-note">「方案保底总值」按每件推荐的<b>最低达标阶数</b>相加，保证洗成后至少有这么多；' +
+      '若洗出更高阶，实际总值只会更高。「当前总值」是四件装备目前的真实合计。</div></div>';
 
     area.innerHTML = html;
 
@@ -8564,18 +8619,46 @@ tr.br-extra.off{display:none}
         '</div>' +
         '<div class="f4-status">' + esc(it.statusText || '') + '</div>';
 
+      var sv = it.solve;
       if (it.plan && it.plan.length) {
+        var keepMask = (sv && typeof sv.keepMask === 'number') ? sv.keepMask : 0;
+        var unlockSet = (sv && Array.isArray(sv.unlockSlots)) ? sv.unlockSlots : [];
+        var startSlots = (state.four.starts[it.index] && state.four.starts[it.index].slots) || [];
+        var needP1 = it.status === '洗种类+洗数值';
         html += '<div class="f4-plan">';
         it.plan.forEach(function (p) {
+          var statusHtml = '';
+          if (p.currentTier > 0) {
+            statusHtml = '<span class="arrow">当前 ' + p.currentTier + ' 阶</span>';
+            if (it.status === '保持不动' && p.keepCurrent) {
+              statusHtml += '<span class="keep">✓ 已达标，保留当前阶（0 消耗）</span>';
+            } else if (it.status === '仅洗数值' && p.keepCurrent) {
+              statusHtml += '<span class="keep">✓ 已达标，建议保留当前阶</span>';
+            } else if (needP1) {
+              var slotIdx = -1;
+              for (var si = 0; si < startSlots.length; si++) {
+                if (startSlots[si] && startSlots[si].type === p.type) { slotIdx = si; break; }
+              }
+              var slotObj = slotIdx >= 0 ? startSlots[slotIdx] : null;
+              var isRecKeep = slotIdx >= 0 && (
+                ((keepMask & (1 << slotIdx)) !== 0) ||
+                (slotObj && slotObj.locked && unlockSet.indexOf(slotIdx) < 0)
+              );
+              if (isRecKeep) {
+                statusHtml += '<span class="keep">✓ 推荐锁定保留' + (p.keepCurrent ? '（已达标）' : '（保种类）') + '</span>';
+              } else {
+                statusHtml += '<span class="arrow">起手不锁，随洗种类重掷</span>';
+              }
+            }
+          } else {
+            statusHtml = '<span class="arrow">当前无此词条</span>';
+          }
           html += '<div class="f4-plan-row">' +
             '<span class="nm">' + esc(p.typeName) + '</span>' +
             '<span class="arrow">推荐最低</span>' +
             '<span class="tier-pill ' + tierClass(p.minTier) + '">≥ ' + p.minTier + ' 阶</span>' +
             '<span class="num">' + fmt(p.guaranteeValue, 2) + '%</span>' +
-            (p.currentTier > 0
-              ? '<span class="arrow">当前 ' + p.currentTier + ' 阶</span>' +
-                (p.keepCurrent ? '<span class="keep">✓ 已达标，保留当前阶（0 消耗）</span>' : '')
-              : '<span class="arrow">当前无此词条</span>') +
+            statusHtml +
           '</div>';
         });
         html += '</div>';
@@ -8583,7 +8666,6 @@ tr.br-extra.off{display:none}
         html += '<div class="f4-plan"><div class="f4-plan-row"><span>该部位没有被分配任何目标词条。</span></div></div>';
       }
 
-      var sv = it.solve;
       html += '<div class="kv"><span class="k">单件期望石头</span><span class="v cy">' + fmt(tt.stones, 1) + ' 颗</span></div>' +
         '<div class="kv"><span class="k">阶段一 / 阶段二 / 锁定</span><span class="v">' +
           fmt(tt.phase1Stones, 1) + ' / ' + fmt(tt.phase2Stones, 1) + ' / ' + fmt(tt.lockStones, 1) + ' 颗</span></div>' +
@@ -8705,8 +8787,8 @@ tr.br-extra.off{display:none}
       renderFourTargets();
     }
     f4SetDirty(true, state.four.result
-      ? '参数已更新，点击「开始计算」按当前设置重新求解（下方结果对应旧参数）'
-      : '参数已更新，点击「开始计算」');
+      ? '设置已改动，点「开始计算」更新结果（当前显示的还是旧设置）'
+      : '设置已改动，点「开始计算」');
     if (f4Timer) clearTimeout(f4Timer);
     f4Timer = setTimeout(function () {
       f4Timer = null;
@@ -8791,8 +8873,8 @@ tr.br-extra.off{display:none}
         if (F4_EFFORTS.indexOf(e) < 0 || e === state.four.effort) return;
         state.four.effort = e;
         f4SyncControls();
-        f4SetDirty(true, '搜索深度已切换为「' + (F4_EFFORT_TEXT[e] || e) + '」（' +
-          (F4_EFFORT_HINT[e] || '') + '），点击「开始计算」生效');
+        f4SetDirty(true, '计算模式已切到「' + (F4_EFFORT_TEXT[e] || e) + '」（' +
+          (F4_EFFORT_HINT[e] || '') + '），点「开始计算」生效');
       });
     });
 

@@ -16,6 +16,7 @@ import {
   buildSyncedSnapshot,
   discoverAreaIdByProbing,
   fetchRoleInfo,
+  getSyncCooldownState,
   parseEquipmentSlotsFromApi,
   summarizeCharacterEquipments,
   syncAccountEquipments,
@@ -521,8 +522,13 @@ test("syncAccountEquipments writes snapshot, registers/cleans DNR rule, enforces
     { type: "elite", tier: 12, locked: false },
   ]);
 
-  // 2nd immediate call should be blocked by 60s cooldown
+  // 2nd immediate call should be blocked by 60s cooldown, without "请求过于频繁" warning after success
   fakeNow += 5_000;
+  const cdAfterSuccess = await getSyncCooldownState(extApi, () => fakeNow);
+  assert.equal(cdAfterSuccess.allowed, false);
+  assert.equal(cdAfterSuccess.lastStatus, "success");
+  assert.equal(cdAfterSuccess.reason, "");
+
   const resCooldown = await syncAccountEquipments({
     server: "global",
     extApi,
@@ -532,6 +538,7 @@ test("syncAccountEquipments writes snapshot, registers/cleans DNR rule, enforces
   });
   assert.equal(resCooldown.ok, false);
   assert.equal(resCooldown.blocked, true);
+  assert.doesNotMatch(resCooldown.error, /请求过于频繁/);
 
   // Advance past 60s cooldown and trigger HTTP 429 rate-limit circuit breaker
   fakeNow += 65_000;
@@ -545,6 +552,11 @@ test("syncAccountEquipments writes snapshot, registers/cleans DNR rule, enforces
   });
   assert.equal(res429.ok, false);
   assert.equal(store[STORAGE_KEYS.CIRCUIT].status, "open");
+
+  const cdAfterFailure = await getSyncCooldownState(extApi, () => fakeNow + 1_000);
+  assert.equal(cdAfterFailure.allowed, false);
+  assert.equal(cdAfterFailure.lastStatus, "error");
+  assert.match(cdAfterFailure.reason, /请求过于频繁.*\d+\s*秒后重试/);
 
   // Even after failed 10s cooldown passes, circuit breaker keeps blocking for 30m
   fakeNow += 15_000;

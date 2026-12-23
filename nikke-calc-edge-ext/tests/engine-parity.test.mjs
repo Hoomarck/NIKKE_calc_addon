@@ -100,6 +100,11 @@ test("engine.js produces identical solve() results to original HTML engine acros
 
   assert.equal(extEngine.VERSION, origEngine.VERSION);
 
+  const byId = Object.fromEntries(extEngine.TYPE_DEFS.map((t) => [t.id, t]));
+  assert.equal(byId.cdmg.weight, 10, "暴击伤害默认权重应为 10%");
+  assert.equal(byId.crit.weight, 12, "暴击率默认权重应为 12%");
+  assert.equal(extEngine.TYPE_DEFS.reduce((s, t) => s + t.weight, 0), 100, "默认词条权重总和应为 100%");
+
   const buildCfg = (reqs) => {
     const cfg = extEngine.defaultConfig();
     cfg.reqs = reqs;
@@ -434,4 +439,159 @@ test("four-equip planning: 3+ value targets in extreme effort use exact branch-a
   assert.ok(actual.bnbNodes > 0, "应统计到分支定界搜索节点数");
   assert.equal(actual.dynamic, null, "分支定界路径不应返回动态联动结果块");
   assert.ok(actual.targets.every((t) => t.satisfied), "每个目标都必须保底达标");
+});
+
+test("four-equip planning: static mode in extreme effort uses exact branch-and-bound for 2 and 3+ targets (oracle + HTML parity)", () => {
+  const origEngine = loadHtmlEngine();
+  const extEngine = loadExtEngine();
+  const cfg = buildFourEquipConfig(extEngine, ["atk", "elite", "ammo"]);
+  const starts = [
+    { slots: [{ type: "atk", tier: 10, locked: true }, { type: "elite", tier: 5, locked: false }, { type: null, tier: 1, locked: false }] },
+    { slots: [{ type: "elite", tier: 10, locked: false }, { type: "ammo", tier: 5, locked: false }, { type: null, tier: 1, locked: false }] },
+    { slots: [{ type: "def", tier: 5, locked: true }, { type: "atk", tier: 1, locked: false }, { type: null, tier: 1, locked: false }] },
+    { slots: [{ type: null, tier: 1, locked: false }, { type: null, tier: 1, locked: false }, { type: null, tier: 1, locked: false }] },
+  ];
+
+  const usable = [1, 5, 10, 15];
+  const bruteForce = (targets) => {
+    const typeIdx = Object.fromEntries(cfg.types.map((t, i) => [t.id, i]));
+    const vOf = (ti, tr) => Math.round(cfg.types[typeIdx[targets[ti].type]].values[tr - 1] * 100);
+    const qOf = targets.map((tg) => Math.round(tg.targetValue * 100));
+    const memo = new Map();
+    const costOf = (a, list, tiers) => {
+      if (!list.length) return 0;
+      const k = a + "#" + list.map((t, i) => targets[t].type + ":" + tiers[i]).join(",");
+      if (memo.has(k)) return memo.get(k);
+      const reqs = list.map((t, i) => ({ cands: [targets[t].type], minTier: tiers[i] }));
+      const r = extEngine.solveFast({ ...cfg, reqs }, starts[a], {});
+      const c = r.ok ? r.vec[0] + r.vec[1] + r.vec[2] : Infinity;
+      memo.set(k, c);
+      return c;
+    };
+    const choices = targets.map((tg) => {
+      const arr = [];
+      for (let m = 1; m < 16; m++) {
+        let cnt = 0;
+        for (let b = 0; b < 4; b++) if (m & (1 << b)) cnt++;
+        if (cnt === tg.count) arr.push(m);
+      }
+      return arr;
+    });
+    let best = Infinity;
+    const masks = [];
+    const loads = [0, 0, 0, 0];
+    const recAsg = (ti) => {
+      if (ti === targets.length) {
+        const per = [[], [], [], []];
+        for (let t = 0; t < targets.length; t++) for (let a = 0; a < 4; a++) if (masks[t] & (1 << a)) per[a].push(t);
+        const sums = new Array(targets.length).fill(0);
+        const recItem = (a, acc) => {
+          if (a === 4) {
+            for (let t = 0; t < targets.length; t++) if (sums[t] < qOf[t]) return;
+            if (acc < best) best = acc;
+            return;
+          }
+          const list = per[a];
+          if (!list.length) { recItem(a + 1, acc); return; }
+          const tiers = [];
+          const recT = (idx) => {
+            if (idx === list.length) {
+              const c = costOf(a, list, tiers);
+              if (!isFinite(c)) return;
+              for (let j = 0; j < list.length; j++) sums[list[j]] += vOf(list[j], tiers[j]);
+              recItem(a + 1, acc + c);
+              for (let j = 0; j < list.length; j++) sums[list[j]] -= vOf(list[j], tiers[j]);
+              return;
+            }
+            for (const tr of usable) { tiers.push(tr); recT(idx + 1); tiers.pop(); }
+          };
+          recT(0);
+        };
+        recItem(0, 0);
+        return;
+      }
+      for (const m of choices[ti]) {
+        let ok = true;
+        for (let a = 0; a < 4; a++) if ((m & (1 << a)) && loads[a] + 1 > 3) ok = false;
+        if (!ok) continue;
+        masks.push(m);
+        for (let a = 0; a < 4; a++) if (m & (1 << a)) loads[a]++;
+        recAsg(ti + 1);
+        for (let a = 0; a < 4; a++) if (m & (1 << a)) loads[a]--;
+        masks.pop();
+      }
+    };
+    recAsg(0);
+    return best;
+  };
+
+  const cases = [
+    {
+      label: "2-target static extreme",
+      targets: [
+        { type: "atk", count: 2, targetValue: 22 },
+        { type: "elite", count: 2, targetValue: 45 },
+      ],
+    },
+    {
+      label: "3-target static extreme",
+      targets: [
+        { type: "atk", count: 2, targetValue: 22 },
+        { type: "elite", count: 2, targetValue: 45 },
+        { type: "ammo", count: 1, targetValue: 65 },
+      ],
+    },
+  ];
+
+  for (const c of cases) {
+    const expected = plainResult(origEngine.solveFourEquipments(
+      structuredClone(cfg),
+      structuredClone(starts),
+      structuredClone(c.targets),
+      { effort: "extreme", mode: "static" }
+    ));
+    const actual = plainResult(extEngine.solveFourEquipments(
+      structuredClone(cfg),
+      structuredClone(starts),
+      structuredClone(c.targets),
+      { effort: "extreme", mode: "static" }
+    ));
+    assert.deepEqual(actual, expected, `${c.label}: 双端结果必须逐字段一致`);
+    assert.equal(actual.ok, true);
+    assert.equal(actual.strategy, "branch-bound", `${c.label}: 极限档静态模式应走精确分支定界`);
+    assert.equal(actual.exact, true);
+    assert.equal(actual.approximate, false);
+    assert.equal(actual.termination, "converged");
+    assert.equal(actual.bnbTruncated, false);
+    assert.equal(actual.bnbSearched, actual.totalAssignments);
+    assert.equal(actual.dynamic, null);
+
+    const oracle = bruteForce(c.targets);
+    assert.ok(oracle > 0, `${c.label}: 预言机应为非平凡正成本`);
+    assert.ok(
+      Math.abs(actual.totals.stones - oracle) < 1e-12,
+      `${c.label}: 精确分支定界 ${actual.totals.stones} 应与无剪枝暴力解 ${oracle} 一致`
+    );
+  }
+});
+
+test("four-equip planning: 2-target dynamic extreme supports unlimited timeBudgetMs and partial item coverage", () => {
+  const { actual } = compareFourEquipPlans({
+    activeTypeIds: ["atk", "elite", "ammo"],
+    targets: [
+      { type: "atk", count: 2, targetValue: 20 },
+      { type: "elite", count: 2, targetValue: 45 },
+      { type: "ammo", count: 1, targetValue: 0 },
+    ],
+    opts: { timeBudgetMs: 0, mode: "dynamic" },
+  });
+
+  assert.equal(actual.ok, true, JSON.stringify(actual.errors));
+  assert.equal(actual.strategy, "dynamic-dp");
+  assert.equal(actual.exact, true);
+  assert.equal(actual.approximate, false);
+  assert.equal(actual.termination, "converged");
+  assert.equal(actual.dynamicTruncated, false);
+  assert.equal(actual.dynamicSearched, actual.totalAssignments);
+  assert.ok(actual.dynamic && actual.dynamic.dimensions === 2);
 });

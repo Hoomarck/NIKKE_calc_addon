@@ -62,9 +62,9 @@
       values: [4.77, 5.47, 6.18, 6.88, 7.59, 8.29, 8.99, 9.70, 10.40, 11.11, 11.81, 12.51, 13.22, 13.92, 14.63] },
     { id: 'spd', name: '蓄力速度', abbr: '速', weight: 12,
       values: [1.98, 2.28, 2.57, 2.86, 3.16, 3.45, 3.75, 4.04, 4.33, 4.63, 4.92, 5.22, 5.51, 5.80, 6.09] },
-    { id: 'cdmg', name: '暴击伤害', abbr: '伤', weight: 12,
+    { id: 'cdmg', name: '暴击伤害', abbr: '伤', weight: 10,
       values: [6.64, 7.62, 8.60, 9.58, 10.56, 11.54, 12.52, 13.50, 14.48, 15.46, 16.44, 17.42, 18.40, 19.38, 20.36] },
-    { id: 'crit', name: '暴击率', abbr: '率', weight: 10,
+    { id: 'crit', name: '暴击率', abbr: '率', weight: 12,
       values: [2.30, 2.64, 2.98, 3.32, 3.66, 4.00, 4.34, 4.68, 5.02, 5.34, 5.70, 6.04, 6.38, 6.72, 7.07] },
     { id: 'def', name: '防御力', abbr: '防', weight: 10,
       values: [4.77, 5.47, 6.18, 6.88, 7.59, 8.29, 8.99, 9.70, 10.40, 11.11, 11.81, 12.51, 13.22, 13.92, 14.63] }
@@ -573,12 +573,12 @@
 
   /* 单件成本表（四件规划用）：跨调用复用的默认内存池；传 opts.sharedCache 时改用调用方的 */
   var ITEM_MEMO = { map: {}, count: 0 };
-  var ITEM_MEMO_MAX = 4000;
-  /* 四件规划「3+ 目标极限档分支定界」的单件门槛组合表（键含 cfg 签名 / 初始态签名 /
-     目标种类 / 目标列表）：同参数下重复计算直接复用，省掉 15^3 次单件求解。
+  var ITEM_MEMO_MAX = 24000;
+  /* 四件规划「极限档分支定界」的单件门槛组合表（键含 cfg 签名 / 初始态签名 /
+     目标种类 / 数值签名）：同参数下重复计算直接复用，省掉 15^3 次单件求解。
      按选项条数计上限，超限整体清空（与 ITEM_MEMO 同策略）。 */
   var BNB_OPT_MEMO = { map: {}, count: 0 };
-  var BNB_OPT_MEMO_MAX = 16000;
+  var BNB_OPT_MEMO_MAX = 120000;
 
   function clearEngineCaches() {
     P2_SHARED.map = {};
@@ -1958,7 +1958,7 @@
      extreme 不设时间与求解次数上限（Infinity），只保留 maxAssignments 作为枚举内存护栏。 */
   var FOUR_EFFORT_PRESETS = {
     fast: { timeBudgetMs: 5000, maxItemSolves: 6000, maxAssignmentEvals: 3000, maxAssignments: 3000 },
-    extreme: { timeBudgetMs: Infinity, maxItemSolves: Infinity, maxAssignmentEvals: Infinity, maxAssignments: 20000 }
+    extreme: { timeBudgetMs: Infinity, maxItemSolves: Infinity, maxAssignmentEvals: Infinity, maxAssignments: 50000 }
   };
   /* 旧档位名 → 新档位的兼容映射（'standard' / 'deep' 一律按 fast 处理） */
   var FOUR_EFFORT_LEGACY = { standard: 'fast', deep: 'fast' };
@@ -3100,6 +3100,7 @@
       for (var q = 0; q < arr.length; q++) out.push((arr[q] < 10 ? '0' : '') + arr[q]);
       return out.join(',');
     }
+    var assignmentsTruncated = false;
     function enumerateAssignments() {
       var choices = [];
       var q2, msk;
@@ -3113,7 +3114,7 @@
       var masks = [];
       var keys = [[], [], [], []];
       (function rec(ti2) {
-        if (outA.length >= maxAssignments) return;
+        if (assignmentsTruncated) return;
         if (ti2 === nT) {
           for (var gi = 0; gi < groupItems.length; gi++) {
             var its = groupItems[gi];
@@ -3121,6 +3122,7 @@
               if (keyStr(keys[its[q3 - 1]]) < keyStr(keys[its[q3]])) return;
             }
           }
+          if (outA.length >= maxAssignments) { assignmentsTruncated = true; return; }
           var per = [[], [], [], []];
           for (var t2 = 0; t2 < nT; t2++) {
             for (var s2 = 0; s2 < 4; s2++) if (masks[t2] & (1 << s2)) per[s2].push(t2);
@@ -3139,7 +3141,7 @@
           rec(ti2 + 1);
           for (s3 = 0; s3 < 4; s3++) if (msk2 & (1 << s3)) { loads[s3]--; keys[s3].pop(); }
           masks.pop();
-          if (outA.length >= maxAssignments) return;
+          if (assignmentsTruncated) return;
         }
       })(0);
       return outA;
@@ -3209,12 +3211,12 @@
       var Q = norms[tStar].targetBp;
       if (m === 0 || !(Q > 0)) return null;
 
-      /* 洗练顺序：同初始态部位对称剪枝（全空起步时只剩 1 种） */
+      /* 洗练顺序：同初始态且同目标子集的部位做对称剪枝（全空且同目标时只剩 1 种） */
       var orders = [], seenOrder = {};
       (function perm(rest, cur) {
         if (!rest.length) {
           var sig = [];
-          for (var q2 = 0; q2 < cur.length; q2++) sig.push(itemSig[cur[q2]]);
+          for (var q2 = 0; q2 < cur.length; q2++) sig.push(itemSig[cur[q2]] + '#' + per[cur[q2]].join(','));
           var key = sig.join('|');
           if (seenOrder[key]) return;
           seenOrder[key] = 1;
@@ -3333,8 +3335,8 @@
      * 全程细粒度回报 onProgress 并轮询 shouldStop()；触到状态/工作量护栏或用户中止
      * 时返回 null，由调用方优雅回退到已算出的静态最优可行方案。
      * ------------------------------------------------------------------- */
-    var DYN2_STATE_MAX = 400000;      /* 二维状态表内存护栏 */
-    var DYN2_WORK_MAX = 6e8;          /* 支撑点展开次数护栏 */
+    var DYN2_STATE_MAX = unlimited ? Infinity : 400000; /* 有限预算下的二维状态表护栏；极限档放开并由 shouldStop() 控制 */
+    var DYN2_WORK_MAX = unlimited ? Infinity : 6e8;     /* 有限预算下的支撑点展开护栏；极限档放开并由 shouldStop() 控制 */
     /* 本次分配是否因「状态表 / 支撑点展开次数 / 预算」护栏被截断：
        截断意味着该分配的二维 DP 不是完整精确解，调用方不能据此宣称精确收敛。 */
     var dyn2AbortFlag = false;
@@ -3349,12 +3351,17 @@
       var Q1 = norms[t1].targetBp, Q2 = norms[t2].targetBp;
       if (m === 0 || !(Q1 > 0) || !(Q2 > 0)) return null;
 
-      /* 洗练顺序：同初始态部位对称剪枝（全空起步时只剩 1 种） */
+      var topTier2 = usableTiers.length ? usableTiers[usableTiers.length - 1] : TIER_MAX;
+      var v1Arr = new Int32Array(TIER_MAX + 1), v2Arr = new Int32Array(TIER_MAX + 1);
+      for (var vt2 = 1; vt2 <= TIER_MAX; vt2++) { v1Arr[vt2] = vOf(t1, vt2); v2Arr[vt2] = vOf(t2, vt2); }
+      var maxV1 = v1Arr[topTier2], maxV2 = v2Arr[topTier2];
+
+      /* 洗练顺序：同初始态且同目标子集的部位做对称剪枝（全空且同目标时只剩 1 种） */
       var orders = [], seenOrder = {};
       (function perm(rest, cur) {
         if (!rest.length) {
           var sig = [];
-          for (var q2 = 0; q2 < cur.length; q2++) sig.push(itemSig[cur[q2]]);
+          for (var q2 = 0; q2 < cur.length; q2++) sig.push(itemSig[cur[q2]] + '#' + per2[cur[q2]].join(','));
           var key = sig.join('|');
           if (seenOrder[key]) return;
           seenOrder[key] = 1;
@@ -3379,7 +3386,7 @@
         for (var co = 0; co < 5; co++) fixedOtherVec[co] += ro.vec[co];
       }
 
-      /* 单件双词条数据（记忆化）：{cost, vec, distArr:[{k1,k2,p}], ...} */
+      /* 单件双词条数据（记忆化）：{cost, vec, distArr:[{k1,k2,p}], _minV1, _minV2, ...} */
       var itemCache = {}, itemCount = 0;
       function itemData(itemIdx, tau1, tau2) {
         var list = per2[itemIdx];
@@ -3397,7 +3404,19 @@
         var out = null;
         if (tiersFeasible(cfg, ths)) {
           var r = evalItemWithJointDist2(cfg, starts[itemIdx], reqs, norms[t1].typeIdx, norms[t2].typeIdx);
-          if (r && r.ok) out = r;
+          if (r && r.ok) {
+            var mv1 = Infinity, mv2 = Infinity;
+            for (var dmi = 0; dmi < r.distArr.length; dmi++) {
+              var dp0 = r.distArr[dmi];
+              var dv1 = dp0.k1 > 0 ? vOf(t1, dp0.k1) : 0;
+              var dv2 = dp0.k2 > 0 ? vOf(t2, dp0.k2) : 0;
+              if (dv1 < mv1) mv1 = dv1;
+              if (dv2 < mv2) mv2 = dv2;
+            }
+            r._minV1 = isFinite(mv1) ? mv1 : 0;
+            r._minV2 = isFinite(mv2) ? mv2 : 0;
+            out = r;
+          }
         }
         itemCache[key] = out;
         itemCount++;
@@ -3410,9 +3429,57 @@
         var EMPTY = { cost: 0, vec: [0, 0, 0, 0, 0], tau1: 1, tau2: 1 };
         var keyMul = Q2 + 1;
         function vkey(i2, R1, R2) { return (i2 * (Q1 + 1) + R1) * keyMul + R2; }
+        /* 后缀最大可达基点 + 每阶段覆盖标记（用于 O(1) 无损不可达剪枝） */
+        var cov1 = new Array(m), cov2 = new Array(m);
+        var sufMax1 = new Array(m + 1), sufMax2 = new Array(m + 1);
+        sufMax1[m] = 0; sufMax2[m] = 0;
+        for (var si = m - 1; si >= 0; si--) {
+          cov1[si] = per2[ord[si]].indexOf(t1) >= 0;
+          cov2[si] = per2[ord[si]].indexOf(t2) >= 0;
+          sufMax1[si] = sufMax1[si + 1] + (cov1[si] ? maxV1 : 0);
+          sufMax2[si] = sufMax2[si + 1] + (cov2[si] ? maxV2 : 0);
+        }
+        /* 末件 O(1) 查表：minTier + 256 格结果缓存，避免热路径重复字符串拼接与对象分配 */
+        var lastMt1 = new Int32Array(maxV1 + 2), lastMt2 = new Int32Array(maxV2 + 2);
+        for (var lm1 = 0; lm1 <= maxV1; lm1++) lastMt1[lm1] = lm1 <= 0 ? 1 : minTierFor(t1, lm1);
+        for (var lm2 = 0; lm2 <= maxV2; lm2++) lastMt2[lm2] = lm2 <= 0 ? 1 : minTierFor(t2, lm2);
+        var lastCache = new Array(256);
+        var stageCache = new Array(m);
+        for (var sc0 = 0; sc0 < m; sc0++) stageCache[sc0] = new Array(256);
+        function stageItemData(sIdx, ta1, ta2) {
+          var slot = (ta1 << 4) | ta2;
+          var cached = stageCache[sIdx][slot];
+          if (cached !== undefined) return cached;
+          var dRes = itemData(ord[sIdx], ta1, ta2);
+          stageCache[sIdx][slot] = dRes;
+          return dRes;
+        }
+        function lastFast(R1, R2) {
+          var lIdx = m - 1;
+          if ((R1 > 0 && !cov1[lIdx]) || (R2 > 0 && !cov2[lIdx])) return null;
+          var lf1 = (R1 <= 0) ? 1 : lastMt1[R1];
+          var lf2 = (R2 <= 0) ? 1 : lastMt2[R2];
+          var lcKey = (lf1 << 4) | lf2;
+          var lcHit = lastCache[lcKey];
+          if (lcHit !== undefined) return lcHit;
+          var ldf = stageItemData(lIdx, lf1, lf2);
+          var lcVal = ldf ? { cost: ldf.cost, vec: ldf.vec.slice(), tau1: lf1, tau2: lf2, dist: ldf.distArr } : null;
+          lastCache[lcKey] = lcVal;
+          return lcVal;
+        }
 
         function V2(i2, R1, R2) {
           if (st.aborted) return null;
+          if (i2 >= m) return (R1 <= 0 && R2 <= 0) ? EMPTY : null;
+          /* 无损不可达剪枝：剩余件全取最高阶也凑不够缺口 → 必定无解，直接返回 */
+          if (R1 > sufMax1[i2] || R2 > sufMax2[i2]) return null;
+
+          /* 末件 O(1) 快路径：门槛本身的保底值就覆盖缺口 → 必定达标。
+             非调试模式下（且 i2 > 0）直接走 256 格结果表，不把数万基点对写进 memo。 */
+          if (i2 === m - 1 && i2 > 0 && !opts.debug) {
+            return lastFast(R1, R2);
+          }
+
           var kk = vkey(i2, R1, R2);
           var hit = st.memo.get(kk);
           if (hit !== undefined) return hit;
@@ -3427,16 +3494,11 @@
             if (budgetOut()) { dyn2AbortFlag = true; st.aborted = true; return null; }
           }
 
-          if (i2 >= m) {
-            var fin = (R1 <= 0 && R2 <= 0) ? EMPTY : null;
-            st.memo.set(kk, fin); st.count++;
-            return fin;
-          }
           if (R1 <= 0 && R2 <= 0) {
             /* 数值目标已满足，剩余件仍需「带住词条」：按门槛 1 的最省成本累加 */
             var acc0 = { cost: 0, vec: [0, 0, 0, 0, 0], tau1: 1, tau2: 1 };
             for (var j = i2; j < m; j++) {
-              var dj0 = itemData(ord[j], 1, 1);
+              var dj0 = stageItemData(j, 1, 1);
               if (!dj0) { st.memo.set(kk, null); st.count++; return null; }
               acc0.cost += dj0.cost;
               for (var c0 = 0; c0 < 5; c0++) acc0.vec[c0] += dj0.vec[c0];
@@ -3445,43 +3507,39 @@
             return acc0;
           }
 
-          var item = ord[i2];
-
-          /* 末件 O(1) 快路径：门槛本身的保底值就覆盖缺口 → 必定达标 */
+          /* 末件 O(1) 快路径（仅 m===1 或 debug 导出策略表时走此分支并记入 memo） */
           if (i2 === m - 1) {
-            var fastOut = null;
-            var cover1 = per2[item].indexOf(t1) >= 0, cover2 = per2[item].indexOf(t2) >= 0;
-            if (!(R1 > 0 && !cover1) && !(R2 > 0 && !cover2)) {
-              var f1 = (R1 <= 0) ? 1 : minTierFor(t1, R1);
-              var f2 = (R2 <= 0) ? 1 : minTierFor(t2, R2);
-              if ((R1 <= 0 || vOf(t1, f1) >= R1) && (R2 <= 0 || vOf(t2, f2) >= R2)) {
-                var df = itemData(item, f1, f2);
-                if (df) fastOut = { cost: df.cost, vec: df.vec.slice(), tau1: f1, tau2: f2, dist: df.distArr };
-              }
-            }
+            var fastOut = lastFast(R1, R2);
             st.memo.set(kk, fastOut); st.count++;
             return fastOut;
           }
 
           var bestLocal = null;
-          var list1 = (R1 <= 0) ? [1] : usableTiers;
-          var list2 = (R2 <= 0) ? [1] : usableTiers;
+          /* 未覆盖某维或该维缺口已清零时，该维门槛固定为 1（避免 15 倍冗余枚举） */
+          var list1 = (!cov1[i2] || R1 <= 0) ? [1] : usableTiers;
+          var list2 = (!cov2[i2] || R2 <= 0) ? [1] : usableTiers;
+          var nextMax1 = sufMax1[i2 + 1], nextMax2 = sufMax2[i2 + 1];
           for (var i1 = 0; i1 < list1.length && !st.aborted; i1++) {
             var ta1 = list1[i1];
             for (var i2b = 0; i2b < list2.length; i2b++) {
               var ta2 = list2[i2b];
-              var d = itemData(item, ta1, ta2);
+              var d = stageItemData(i2, ta1, ta2);
               if (!d) continue;
+              /* 无损可行性预检：若该门槛下最低终止点已导致后续无解，则整条分布必然不可行 */
+              if (R1 - d._minV1 > nextMax1 || R2 - d._minV2 > nextMax2) continue;
               var acc = { cost: d.cost, vec: d.vec.slice(), tau1: ta1, tau2: ta2, dist: d.distArr };
               var ok = true;
               for (var di = 0; di < d.distArr.length; di++) {
                 var pt = d.distArr[di];
-                var u1 = pt.k1 > 0 ? vOf(t1, pt.k1) : 0;
-                var u2 = pt.k2 > 0 ? vOf(t2, pt.k2) : 0;
-                var n1 = R1 - u1; if (n1 < 0) n1 = 0;
-                var n2 = R2 - u2; if (n2 < 0) n2 = 0;
+                var n1 = R1 - v1Arr[pt.k1]; if (n1 < 0) n1 = 0;
+                var n2 = R2 - v2Arr[pt.k2]; if (n2 < 0) n2 = 0;
                 var sub = V2(i2 + 1, n1, n2);
                 st.work++;
+                if ((st.work & 0xffff) === 0) {
+                  dyn2States = st.count; dyn2Stage = i2; dyn2Stages = m;
+                  emitProgress('dynamic');
+                  if (budgetOut()) { dyn2AbortFlag = true; st.aborted = true; ok = false; break; }
+                }
                 if (!sub) { ok = false; break; }
                 acc.cost += pt.p * sub.cost;
                 for (var c2 = 0; c2 < 5; c2++) acc.vec[c2] += pt.p * sub.vec[c2];
@@ -3535,8 +3593,8 @@
     var dynSearched = 0, dynTruncated = false;
     var dyn2Searched = 0, dyn2Truncated = false;
     var wantDynamic1 = (activeTotal.length === 1) && (opts.mode !== 'static');
-    /* 双词条跨件动态联动 DP 只在「极限」档尝试；fast / standard / deep 回退静态以保证响应速度 */
-    var wantDynamic2 = (activeTotal.length === 2) && (opts.mode !== 'static') && (effortName === 'extreme');
+    /* 双词条跨件动态联动 DP 只在「极限」（不限时）档启用；fast 档回退静态以保证响应速度 */
+    var wantDynamic2 = (activeTotal.length === 2) && (opts.mode !== 'static') && (unlimited || effortName === 'extreme');
     var wantDynamic = wantDynamic1;
     var dyn2States = 0, dyn2Stage = 0, dyn2Stages = 0;
     var dynBest = null, dynBestAssign = null;
@@ -3610,10 +3668,17 @@
      * 单件成本表按「初始态签名 + 目标列表」缓存，同初始态的件直接复用。
      * ------------------------------------------------------------------- */
     var bnbDone = false, bnbTruncated = false, bnbSearched = 0, bnbNodes = 0;
-    if (activeTotal.length >= 3 && unlimited && opts.mode !== 'static') {
+    /* 极限档（unlimited）精确分支定界适用范围：
+       · 3+ 个带数值目标（无论全局计算还是单件逐个计算）；
+       · 2 个带数值目标且指定 mode='static'（单件逐个计算）：此时不跑二维动态联动 DP，
+         用精确分支定界即可求出静态分件定档的全局最优解，不再停留在启发式近似。 */
+    var wantBnb = unlimited && (activeTotal.length >= 3 || (activeTotal.length === 2 && opts.mode === 'static'));
+    if (wantBnb) {
       var BNB_C_GRID = [0, 0.02, 0.05, 0.1, 0.2, 0.35, 0.5, 0.7, 0.9, 1.2];
-      var BNB_SOLVE_MAX = 20000;        /* 单件成本表求解次数护栏（防御异常输入） */
-      var BNB_NODE_MAX = 3e7;           /* 分支定界节点护栏（防御异常输入） */
+      /* 极限档（unlimited）不设人为的求解次数或节点硬上限，避免 4 件各异或 4+ 目标时
+         静默截断回退近似；中止完全由 shouldStop() / 显式预算 budgetOut() 控制。 */
+      var BNB_SOLVE_MAX = unlimited ? Infinity : 20000;
+      var BNB_NODE_MAX = unlimited ? Infinity : 3e7;
       var bnbU = usableTiers.length;
       var bnbPow = [1, bnbU, bnbU * bnbU, bnbU * bnbU * bnbU];
       var bnbUidx = [];
@@ -3659,11 +3724,14 @@
       var bnbOptCache = bnbShared ? bnbShared.bnbOptions : BNB_OPT_MEMO.map;
       var bnbOptSolves = 0;
       function bnbOptionsOf(itemIdx, list) {
-        /* 键里必须带上目标「种类」：同一个目标下标在两次调用里可能指向不同词条，
-           只按 list 索引做缓存会串味（sharedCache 跨调用复用时尤其危险）。 */
-        var bnbTypes = [];
-        for (var bnbTq = 0; bnbTq < list.length; bnbTq++) bnbTypes.push(norms[list[bnbTq]].type);
-        var bnbK2 = cfgEvalSig + '#' + itemSig[itemIdx] + '#' + bnbTypes.join(',') + '#' + list.join(',');
+        /* 键里带上目标「种类」及该种类阶数数值签名，跨调用/换数值均不串味 */
+        var bnbTypes = [], bnbValParts = [];
+        for (var bnbTq = 0; bnbTq < list.length; bnbTq++) {
+          var bnbTt = list[bnbTq];
+          bnbTypes.push(norms[bnbTt].type);
+          bnbValParts.push(bnbV[bnbTt].join(','));
+        }
+        var bnbK2 = cfgEvalSig + '#' + itemSig[itemIdx] + '#' + bnbTypes.join(',') + '#' + bnbValParts.join(';');
         if (bnbOptCache[bnbK2] !== undefined) return bnbOptCache[bnbK2];
         var bnbM2 = list.length, bnbOut = new Array(bnbPow[bnbM2]), bnbCur0 = [], bnbRow1 = rowBase();
         var bnbAb = false;
@@ -3678,7 +3746,7 @@
               for (var bnbQ2 = 0; bnbQ2 < bnbM2; bnbQ2++) bnbVV.push(bnbV[list[bnbQ2]][bnbCur0[bnbQ2] - 1]);
               bnbOut[idx] = { cost: bnbR1.cost, v: bnbVV };
             }
-            if ((bnbOptSolves & 0x7f) === 0) {
+            if ((bnbOptSolves & 0x0f) === 0) {
               emitProgress('polish');
               if (budgetOut() || bnbOptSolves > BNB_SOLVE_MAX) bnbAb = true;
             }
@@ -3692,14 +3760,13 @@
           }
         })(0, 0);
         if (bnbAb) return null;
-        bnbOptCache[bnbK2] = bnbOut;
-        if (bnbOptCache === BNB_OPT_MEMO.map) {
-          BNB_OPT_MEMO.count += bnbOut.length;
-          if (BNB_OPT_MEMO.count >= BNB_OPT_MEMO_MAX) {
-            BNB_OPT_MEMO.map = {};
-            BNB_OPT_MEMO.count = 0;
-          }
+        if (bnbOptCache === BNB_OPT_MEMO.map && BNB_OPT_MEMO.count + bnbOut.length >= BNB_OPT_MEMO_MAX) {
+          BNB_OPT_MEMO.map = {};
+          bnbOptCache = BNB_OPT_MEMO.map;
+          BNB_OPT_MEMO.count = 0;
         }
+        bnbOptCache[bnbK2] = bnbOut;
+        if (bnbOptCache === BNB_OPT_MEMO.map) BNB_OPT_MEMO.count += bnbOut.length;
         return bnbOut;
       }
 
@@ -4022,39 +4089,37 @@
     var strategy, strategyNote, dynamicOut = null;
     if (activeTotal.length === 0) {
       strategy = 'existence';
-      strategyNote = '所有目标只要求"该词条存在"（目标总值为 0），按最省方案分配即可。';
+      strategyNote = '所有目标只要求洗出词条（目标总值为 0），按最省石头的部位分配即可。';
     } else if (activeTotal.length === 2 && wantDynamic2 && dyn2Best) {
       strategy = 'dynamic-dp';
-      strategyNote = '双词条精确跨件动态联动：先洗第 1 件，按它实际洗出的双词条阶数组合动态调整后面几件的双门槛，' +
-        '二维逆向 Bellman DP 全局最优，比"四件各自锁死目标"的静态方案更省。';
+      strategyNote = '双词条四件联动：先洗第 1 件，按实际洗出的两条阶数组合动态调整后面几件的门槛，' +
+        '比四件各自定死目标更省石头。';
+    } else if (activeTotal.length >= 2 && bnbDone) {
+      strategy = 'branch-bound';
+      strategyNote = '当前含 ' + activeTotal.length + ' 个数值目标：已完整比对全部部位分配与各件阶数组合，结果为最省石头的精确方案。';
     } else if (activeTotal.length === 2) {
       strategy = 'static-fallback';
       strategyNote = (opts.mode === 'static')
-        ? '已按 opts.mode = "static" 强制使用静态分件定档（2 个数值目标）。'
+        ? (wantBnb
+          ? '当前含 2 个数值目标（单件逐个计算）：「极限」模式已被中止或到达限制，下方为已算出方案中最省石头的一套。'
+          : '当前为「单件逐个计算」（2 个数值目标）；切到「极限」模式可算出最省石头的精确分配。')
         : (wantDynamic2
-          ? '当前含 2 个数值目标：极限档的双词条跨件动态联动 DP 未能完整收敛（已中止或触及状态护栏），已优雅回退为静态分件定档 —— 下方仍是保证达标的完整可行方案。'
-          : '当前含 2 个数值目标，为保证响应速度已回退静态分件；切换到『极限』档位可尝试双词条跨件动态联动 DP。');
-    } else if (activeTotal.length >= 3 && bnbDone) {
-      strategy = 'branch-bound';
-      strategyNote = '当前含 ' + activeTotal.length + ' 个带数值的目标：极限档已用精确分支定界遍历全部候选分配与每件的门槛组合，' +
-        '结果为全局最优（无损下界剪枝，不是启发式近似）。';
+          ? '当前含 2 个数值目标：四件联动计算被中止或到达限制，已改按单件分别定阶给出保证达标的方案。'
+          : '当前含 2 个数值目标，「快速」模式按单件分别定阶来算（保证达标）；切到「极限」模式可开启四件联动，边洗边调更省石头。');
     } else if (activeTotal.length >= 3) {
       strategy = 'static-fallback';
-      strategyNote = bnbSearched > 0
-        ? '当前含 ' + activeTotal.length + ' 个带数值的目标：极限档的精确分支定界被中止或触及护栏，' +
-          '已回退为静态分件定档 —— 下方仍是保证达标的完整可行方案。'
-        : '当前含 ' + activeTotal.length + ' 个带数值的目标：多维联合缺口的状态空间会爆炸，' +
-          '已自动回退为静态分件定档（结果保证达标，响应速度优先）。切换到『极限』档位可尝试精确分支定界。';
+      strategyNote = (bnbSearched > 0 || wantBnb)
+        ? '当前含 ' + activeTotal.length + ' 个数值目标：「极限」模式被中止或到达限制，下方为已算出方案中最省石头的一套。'
+        : '当前含 ' + activeTotal.length + ' 个数值目标，组合过多暂不支持边洗边调，已按每件单独定好保底阶数来算；切到「极限」模式可算出最省石头的精确分配。';
     } else if (wantDynamic && dynBest && dynBestAssign) {
       strategy = 'dynamic-dp';
-      strategyNote = '单词条精确跨件动态联动：先洗第 1 件，按它实际洗出的阶数动态调整后面几件的门槛，' +
-        '比"四件各自锁死目标"的静态方案更省。';
+      strategyNote = '单词条四件联动：先洗第 1 件，按实际洗出的阶数动态调整后面几件的门槛，比四件各自定死目标更省石头。';
     } else if (activeTotal.length === 1 && opts.mode === 'static') {
       strategy = 'static-exact';
-      strategyNote = '已按 opts.mode = "static" 强制使用静态分件定档（精确 DP）。';
+      strategyNote = '单件逐个计算：为每件装备分别定好保底阶数，结果为当前方式下的精确最优。';
     } else {
       strategy = 'static-exact';
-      strategyNote = '静态分件定档：每件独立给定目标阶数（精确 DP 求全局最优）。';
+      strategyNote = '单件逐个计算：为每件装备分别定好保底阶数，结果为精确最优。';
     }
 
     if (strategy === 'dynamic-dp' && activeTotal.length === 1) {
@@ -4400,8 +4465,10 @@
     var dynCovered = (activeTotal.length === 2) ? dyn2Searched : dynSearched;
     var dynTruncatedAny = (activeTotal.length === 2) ? dyn2Truncated : dynTruncated;
     var dynExhaustive = !!(strategy === 'dynamic-dp' && dynamicOut && dynamicOut.exact === true &&
-      !stoppedEarly && !budgetHit && !dynTruncatedAny && dynCovered >= assignments.length);
-    var exactOut = dynExhaustive || (bestSol.exact === true);
+      !stoppedEarly && !budgetHit && !dynTruncatedAny && !assignmentsTruncated && dynCovered >= assignments.length);
+    var staticExact = !!(bestSol.exact === true && !stoppedEarly && !budgetHit && !assignmentsTruncated &&
+      (bnbDone || searched >= assignments.length));
+    var exactOut = (strategy === 'dynamic-dp') ? dynExhaustive : staticExact;
 
     /* 终态进度：中止时以 stopped 收尾，UI 可据此把进度条定格在停止时刻 */
     emitProgress(stoppedEarly ? 'stopped' : 'done', true);
@@ -4441,9 +4508,7 @@
          heuristic=候选未穷举或仍是启发式近似 / converged=候选穷举且精确 */
       termination: stoppedEarly ? 'stopped'
         : (budgetHit ? 'budget'
-          : ((exactOut && (dynExhaustive || bnbDone ||
-            (bestSol.exact === true && searched >= assignments.length)))
-            ? 'converged' : 'heuristic')),
+          : (exactOut ? 'converged' : 'heuristic')),
       effort: effortName,
       timeBudgetMs: timeBudget,
       unlimited: unlimited,

@@ -1199,13 +1199,14 @@ export async function getSyncCooldownState(extApi = defaultExt(), now = defaultN
   const meta = data?.[STORAGE_KEYS.SYNC_META] || {};
   const nextAllowedAt = Number(meta.nextAllowedAt || 0);
   const waitMs = Math.max(0, nextAllowedAt - now());
+  const lastStatus = String(meta.lastStatus || "");
   return {
     allowed: waitMs <= 0,
     waitMs,
     nextAllowedAt,
-    lastStatus: String(meta.lastStatus || ""),
+    lastStatus,
     lastSyncedAt: Number(meta.lastSyncedAt || 0),
-    reason: waitMs > 0
+    reason: waitMs > 0 && lastStatus === "error"
       ? `请求过于频繁，请 ${Math.ceil(waitMs / 1000)} 秒后重试`
       : "",
   };
@@ -1326,8 +1327,10 @@ export async function syncAccountEquipments({
 
   const cooldown = await getSyncCooldownState(extApi, now);
   if (!cooldown.allowed) {
-    emitDiag(onLog, `⚠ ${cooldown.reason}`);
-    return { ok: false, blocked: true, waitMs: cooldown.waitMs, error: cooldown.reason };
+    const blockedMsg = cooldown.reason
+      || `刚完成同步，请 ${Math.ceil(cooldown.waitMs / 1000)} 秒后再同步`;
+    emitDiag(onLog, `⚠ ${blockedMsg}`);
+    return { ok: false, blocked: true, waitMs: cooldown.waitMs, error: blockedMsg };
   }
 
   const circuitPermit = await acquireSyncCircuitPermit({ extApi, now });

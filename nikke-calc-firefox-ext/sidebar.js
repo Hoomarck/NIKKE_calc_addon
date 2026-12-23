@@ -127,8 +127,8 @@ async function refreshLoginAndSummary() {
     ui.loginStatusBadge.textContent = "已登录";
     ui.loginStatusBadge.className = "status-pill ok";
     const lines = [];
-    const nameTxt = state.roleName ? `<b>${escapeHtml(state.roleName)}</b>` : "已取得登录凭据";
-    const areaTxt = state.areaId ? ` · 区服 area_id: <code>${escapeHtml(state.areaId)}</code>` : "";
+    const nameTxt = state.roleName ? `<b>${escapeHtml(state.roleName)}</b>` : "已检测到登录状态";
+    const areaTxt = state.areaId ? ` · 区服 <code>${escapeHtml(state.areaId)}</code>` : "";
     lines.push(`<div>${nameTxt}${areaTxt}</div>`);
     if (state.source === "saved") {
       lines.push("<div>来源：已保存的本地 Cookie</div>");
@@ -188,8 +188,13 @@ async function refreshSyncGuard() {
     const secs = Math.max(1, Math.ceil(cooldown.waitMs / 1000));
     ui.btnSync.disabled = true;
     ui.btnSync.textContent = `冷却中 (${secs}s 后可同步)`;
-    ui.syncGuardHint.textContent = cooldown.reason;
-    ui.syncGuardHint.hidden = false;
+    if (cooldown.lastStatus === "error" && cooldown.reason) {
+      ui.syncGuardHint.textContent = cooldown.reason;
+      ui.syncGuardHint.hidden = false;
+    } else {
+      ui.syncGuardHint.textContent = "";
+      ui.syncGuardHint.hidden = true;
+    }
     guardTimer = setTimeout(refreshSyncGuard, 1000);
     return;
   }
@@ -328,7 +333,7 @@ function bindEvents() {
     if (!parsed.valid) {
       ui.manualAreaInput.classList.add("bad");
       ui.manualAreaError.hidden = false;
-      showToast("手动 area_id 格式无效，请输入正整数或留空", "warn");
+      showToast("服务器编号格式无效，请输入正整数或留空", "warn");
       return;
     }
 
